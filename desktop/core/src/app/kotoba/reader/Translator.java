@@ -13,11 +13,9 @@ import java.nio.charset.StandardCharsets;
  */
 final class Translator {
     static final String DEFAULT_LLM="/Volumes/T7/LLM Models/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-MTP/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf";
-    static final int PORT=18790;
-    static final String[][] LANGS={{"auto","Detect"},{"en","English"},{"ko","Korean"},{"ja","Japanese"},{"zh-Hans","Chinese (Simplified)"},{"zh-Hant","Chinese (Traditional)"},
-        {"yue","Cantonese"},{"th","Thai"},{"ru","Russian"},{"fr","French"},{"de","German"},{"es","Spanish"},{"pt","Portuguese"},{"it","Italian"},{"vi","Vietnamese"},{"id","Indonesian"}};
+    static final String[][] LANGS=Langs.LIST;
     final Store store;final File data;
-    Process server;String serverModel;long lastUse;
+    Process server;String serverModel;long lastUse;int port;
 
     Translator(Store store,File data){
         this.store=store;this.data=data;
@@ -44,24 +42,15 @@ final class Translator {
         return new JSONObject().put("engine",engine).put("from",store.setting("translate_from","auto")).put("to",store.setting("translate_to","en"))
             .put("llm",llm()).put("llmFound",found)
             .put("cloudKey",!store.setting("translate_cloud_key","").isEmpty()).put("cloudProject",store.setting("translate_cloud_project",""))
-            .put("serverFound",llamaServer()!=null).put("running",server!=null&&server.isAlive())
+            .put("serverFound",llamaServer()!=null).put("running",running(llm()))
             .put("languages",langs);
     }
     void set(JSONObject d){
         for(String k:new String[]{"engine","from","to","llm","cloud_key","cloud_project"})if(d.has(k))store.setSetting("translate_"+k,d.getString(k).trim());
     }
 
-    static String name(String code){for(String[] l:LANGS)if(l[0].equals(code))return l[1];return code;}
-    /** The source language from the script, when it's set to Detect. */
-    static String detect(String t){
-        int ko=0,kana=0,han=0,th=0,cy=0,lat=0;
-        for(int c:t.codePoints().toArray()){
-            if(c>=0xAC00&&c<=0xD7A3||c>=0x1100&&c<=0x11FF)ko++;else if(c>=0x3040&&c<=0x30FF)kana++;else if(Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN)han++;
-            else if(c>=0x0E00&&c<=0x0E7F)th++;else if(c>=0x0400&&c<=0x04FF)cy++;else if(Character.isLetter(c))lat++;
-        }
-        if(ko>0&&ko>=kana)return "ko";if(kana>0)return "ja";if(han>0)return "zh-Hans";if(th>0)return "th";if(cy>0)return "ru";
-        return "en";
-    }
+    static String name(String code){return Langs.name(code);}
+    static String detect(String t){return Langs.detect(t);}
 
     /** engine: llm (the local model, with the rest of a comic page as context) or google (Google's free web endpoint). */
     synchronized JSONObject translate(String text,String from,String to,String engine,String context) throws Exception {
@@ -80,7 +69,10 @@ final class Translator {
         if(!m.isFile())throw new Exception("The translation model isn't at "+m.getPath()+". Plug in the drive, or finish downloading it.");
         File exe=llamaServer();
         if(exe==null)throw new Exception("llama-server isn't installed (brew install llama.cpp).");
-        java.util.List<String> cmd=new java.util.ArrayList<>(java.util.List.of(exe.getPath(),"-m",m.getPath(),"--host","127.0.0.1","--port",Integer.toString(PORT),"-c","8192","-ngl","99"));
+        // A port nothing else is on: with a fixed one, another Kotoba's server (or one left behind by a crash) answered the
+        // health check, and its model, not this one, did the translating.
+        try(java.net.ServerSocket free=new java.net.ServerSocket(0,1,java.net.InetAddress.getLoopbackAddress())){port=free.getLocalPort();}
+        java.util.List<String> cmd=new java.util.ArrayList<>(java.util.List.of(exe.getPath(),"-m",m.getPath(),"--host","127.0.0.1","--port",Integer.toString(port),"-c","8192","-ngl","99"));
         if(chat)cmd.add("--jinja");
         server=new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(new File(data,"translator.log")).start();
         serverModel=path;
@@ -183,18 +175,24 @@ final class Translator {
         return out;
     }
     /** One chat request to the local model (the grammar check); returns the answer's text. */
-    synchronized String chat(JSONObject body) throws Exception {
-        ensureServer(llm(),true);
+    String chat(JSONObject body) throws Exception {
+        return complete(llm(),body).getJSONObject("message").optString("content","").trim();
+    }
+    /** One chat request to the model at this path, loading it first (in place of any other): the answer's first choice. */
+    synchronized JSONObject complete(String path,JSONObject body) throws Exception {
+        ensureServer(path,true);
         lastUse=System.currentTimeMillis();
         JSONObject r=new JSONObject(http("POST","/v1/chat/completions",body.toString(),300_000));
         lastUse=System.currentTimeMillis();
-        return r.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content","").trim();
+        return r.getJSONArray("choices").getJSONObject(0);
     }
+    /** Whether this model is the one llama-server has loaded (or is loading). Not synchronized: asked during a load. */
+    boolean running(String path){Process p=server;return p!=null&&p.isAlive()&&path.equals(serverModel);}
 
     static String googleCode(String c){return c.equals("zh-Hans")?"zh-CN":c.equals("zh-Hant")?"zh-TW":c;}
 
-    static String http(String method,String path,String body,int timeout) throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:"+PORT+path).openConnection();
+    String http(String method,String path,String body,int timeout) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:"+port+path).openConnection();
         c.setRequestMethod(method);c.setConnectTimeout(2000);c.setReadTimeout(timeout);
         if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");c.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));}
         int code=c.getResponseCode();

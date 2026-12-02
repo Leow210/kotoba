@@ -31,6 +31,30 @@ its `extras/` folder, as on the phone.
 Requests common to both apps are answered by `android/src/…/Routes.java`, so a change there reaches the phone and
 the Mac alike. The interface files come from `android/assets` unchanged.
 
+## Translate
+
+The **Translate** tab translates as you type (turn “As I type” off to translate with ⌘↩). Choose the register for the
+target language (タメ口 / です・ます / 敬語, 반말 / 해요체 / 합쇼체, du / Sie…), and under **Speaker, listener and
+context** who is speaking, to whom, where it will be used, and anything else worth knowing. **Other ways** gives three
+alternatives, **Check back** translates the result back, and **Ask** opens a question about it. Hold the hover key
+(Shift by default) over a word in the text box, the translation or the cards under them for its dictionary popup, or
+select text and choose **Look up**.
+
+When the target is Chinese, Cantonese or Thai, a **Reading** chip appears under the registers. Switch it on to write the
+reading under the translation: pinyin with tone marks, Jyutping with tone numbers (coloured as in Listening), or Thai
+in Paiboon style. The model writes it in a second request, so it costs a little more; Hy-MT3 only translates, so
+Claude (with a key) or Gemma writes the reading for it.
+
+Three engines (`core/src/…/PhraseTranslator.java`):
+
+| Engine | Needs | Notes |
+|---|---|---|
+| Claude Haiku | the API key from Settings › Ask | sends the text to Anthropic |
+| Gemma 4 26B | llama-server and the model file (`translate_llm`) | shared with the reader's translator |
+| Hy-MT3 7B | llama-server and `/Volumes/T7/LLM Models/Hy-MT3/Hy-MT3-7B-Q8_0.gguf` (`translate_hymt`) | translation only, so no **Other ways** |
+
+One local model is loaded at a time, so switching between them waits for a load.
+
 ## Reader
 
 The phone's book reader (EPUB and TXT, vertical or horizontal, tap-to-look-up, highlights, bookmarks) runs on the

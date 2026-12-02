@@ -43,6 +43,7 @@ public class DesktopServer {
     final Translator translator;
     final Writing writing;
     final Ask ask;
+    final PhraseTranslator phrases;
     final Store store;
     final java.util.Map<String,Long> installLinks=new java.util.concurrent.ConcurrentHashMap<>();
     volatile int port;volatile boolean helperRunning;
@@ -60,7 +61,12 @@ public class DesktopServer {
         sync=new Sync(store);
         translator=new Translator(store,data);
         writing=new Writing(translator);
-        ask=new Ask(store,translator,data);
+        ask=new Ask(store,new Ask.Local(){
+            @Override public boolean found(){return new File(translator.llm()).isFile()&&Translator.llamaServer()!=null;}
+            @Override public boolean running(){return translator.running(translator.llm());}
+            @Override public String chat(JSONObject body) throws Exception {return translator.chat(body);}
+        },data);
+        phrases=new PhraseTranslator(store,ask,translator);
         routes.books=new Books(context,store.db);
         routes.ocr=new Ocr(context,store.db);
         Ocr.spacing=new Spacing(context.getExternalFilesDir(null));
@@ -115,9 +121,15 @@ public class DesktopServer {
             case "translate.config":return translator.config();
             case "translate.set":translator.set(d);return translator.config();
             case "translate":return translator.translate(d.getString("text"),d.optString("from",""),d.optString("to",""),d.optString("engine",""),d.optString("context",""));
-            case "ask.config":return ask.config();
-            case "ask.set":return ask.set(d);
-            case "ask":return ask.ask(d);
+            case "phrase.config":askShared();return phrases.config();
+            case "phrase":return phrases.run(d);
+            case "ask.config":askShared();return ask.config();
+            case "ask.set":return ask.set(d,syncDir());
+            case "ask.share":ask.unlock(d.getString("passphrase"),syncDir());return ask.config();
+            case "ask.unshare":ask.unshare(syncDir());return ask.config();
+            case "ask":askShared();return ask.ask(d);
+            case "hanja.llm":return hanjaPicks(d);
+            case "hanja.llmNames":return hanjaModelNames(d.getString("text"));
             case "pleco.phone":return plecoPhone(d.getString("text"),d.optBoolean("reader",false));
             case "captions.report":return captionsReport(d);
             case "captions.add":return captionsAdd(d);
@@ -260,12 +272,8 @@ public class DesktopServer {
         try{String h=InetAddress.getLocalHost().getHostName().replaceFirst("\\.local$","");return h.isEmpty()?"Mac":h;}catch(Exception e){return "Mac";}
     }
 
-    synchronized JSONObject syncNow() throws Exception {
-        String path=routes.store.setting("sync_folder","");
-        if(path.isEmpty())return new JSONObject().put("skipped",true);
-        File dir=new File(path);
-        if(!dir.isDirectory())throw new Exception("The sync folder isn’t there: "+path);
-        JSONObject r=sync.run(new Sync.Folder(){
+    static Sync.Folder folderAt(File dir){
+        return new Sync.Folder(){
             @Override public java.util.List<String> names(){String[] n=dir.list();return n==null?new java.util.ArrayList<>():java.util.Arrays.asList(n);}
             @Override public long modified(String name){return new File(dir,name).lastModified();}
             @Override public byte[] read(String name) throws Exception {return Files.readAllBytes(new File(dir,name).toPath());}
@@ -274,7 +282,25 @@ public class DesktopServer {
                 File tmp=new File(dir,"."+name+".tmp");Files.write(tmp.toPath(),data);
                 Files.move(tmp.toPath(),new File(dir,name).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             }
-        },deviceName(),library.syncDicts());
+        };
+    }
+    /** The sync folder, or null when none is set or it isn't there. */
+    Sync.Folder syncDir() throws Exception {
+        String path=routes.store.setting("sync_folder","");
+        return path.isEmpty()||!new File(path).isDirectory()?null:folderAt(new File(path));
+    }
+    /** Picks up an Ask key shared by another device; a problem there never blocks asking or vocabulary sync. */
+    void askShared(){
+        try{Sync.Folder f=syncDir();if(f!=null)ask.syncShared(f);}catch(Exception e){System.err.println("ask key sync: "+e);}
+    }
+
+    synchronized JSONObject syncNow() throws Exception {
+        String path=routes.store.setting("sync_folder","");
+        if(path.isEmpty())return new JSONObject().put("skipped",true);
+        File dir=new File(path);
+        if(!dir.isDirectory())throw new Exception("The sync folder isn’t there: "+path);
+        JSONObject r=sync.run(folderAt(dir),deviceName(),library.syncDicts());
+        askShared();
         if(r.optBoolean("changed"))event("synced",r);
         return r.put("status",syncStatus());
     }
@@ -986,7 +1012,7 @@ public class DesktopServer {
                 int at=html.indexOf("<script");
                 String inject="<link rel=\"stylesheet\" href=\"/desktop.css\"><script src=\"/hover-modifier.js\"></script><script src=\"/desktop.js\"></script>";
                 html=at<0?html+inject:html.substring(0,at)+inject+html.substring(at);
-                html=html.replace("</body>","<script src=\"/desktop-after.js\"></script><link rel=\"stylesheet\" href=\"/ask.css\"><script src=\"/ask.js\"></script><link rel=\"stylesheet\" href=\"/writer.css\"><script src=\"/writer.js\"></script></body>");
+                html=html.replace("</body>","<script src=\"/desktop-after.js\"></script><link rel=\"stylesheet\" href=\"/writer.css\"><script src=\"/writer.js\"></script><link rel=\"stylesheet\" href=\"/translate.css\"><script src=\"/translate.js\"></script></body>");
                 bytes=html.getBytes(StandardCharsets.UTF_8);
             }
             send(x,200,mime,bytes,null);
@@ -996,9 +1022,62 @@ public class DesktopServer {
         }
     }
 
+    /**
+     * Hanja converter: the translator's local model (Gemma) picks each word's homograph from its sentence, one short
+     * question per word (tools/hanja_bench: whole-sentence F1 96.8% with it, 93.3% with KRDICT's ⭐ alone; ~0.5 s a word).
+     * The last choice is "a name" (민수 in a novel is a character, not 閔粹 from the dictionary's list of historical people).
+     * d: {text: the sentence, words: [{t, base, options: [{hanja, n, gloss}]}]} → {picks: [option index, -2 for a name, or -1]}.
+     */
+    JSONObject hanjaPicks(JSONObject d) throws Exception {
+        String sentence=d.getString("text");
+        JSONArray words=d.getJSONArray("words"),picks=new JSONArray();
+        for(int i=0;i<words.length();i++){
+            JSONObject w=words.getJSONObject(i);
+            JSONArray o=w.getJSONArray("options");
+            String t=w.getString("t"),base=w.getString("base");
+            StringBuilder q=new StringBuilder("Korean sentence: ")
+                .append(sentence.replaceFirst(java.util.regex.Pattern.quote(t),java.util.regex.Matcher.quoteReplacement("【"+t+"】")))
+                .append("\n\nWhich meaning does the word in 【】 have here? The word is ").append(base).append(".\n");
+            for(int k=0;k<o.length();k++){
+                JSONObject x=o.getJSONObject(k);
+                q.append(k+1).append(". ").append(x.optInt("n")>0?x.optString("hanja")+" (Sino-Korean)":base+" (native Korean word, no hanja)").append(": ").append(x.optString("gloss")).append("\n");
+            }
+            // Not for common words: 친구 ⭐⭐⭐ alone in a line of dialogue was taken for a name.
+            int stars=0;for(int k=0;k<o.length();k++)stars=Math.max(stars,o.getJSONObject(k).optInt("stars"));
+            boolean nameOk=stars<=1;
+            if(nameOk)q.append(o.length()+1).append(". a person's or place's name in this text, not a dictionary word (keep it in hangul)\n");
+            q.append("\nAnswer with the number only.");
+            JSONObject body=new JSONObject().put("messages",new JSONArray().put(new JSONObject().put("role","user").put("content",q.toString())))
+                .put("max_tokens",6).put("temperature",0).put("chat_template_kwargs",new JSONObject().put("enable_thinking",false));
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\d+").matcher(translator.chat(body));
+            int k=m.find()?Integer.parseInt(m.group())-1:-1;
+            picks.put(k>=0&&k<o.length()?k:nameOk&&k==o.length()?-2:-1);
+        }
+        return new JSONObject().put("picks",picks);
+    }
+
+    /** Hanja converter: the people the local model finds in a text, so they stay in hangul (민수, 지혜). */
+    JSONObject hanjaModelNames(String text) throws Exception {
+        java.util.Set<String> names=new java.util.LinkedHashSet<>();
+        for(int from=0;from<text.length();){
+            int to=Math.min(text.length(),from+2500);
+            if(to<text.length()){int cut=Math.max(text.lastIndexOf('.',to),text.lastIndexOf('\n',to));if(cut>from+1000)to=cut+1;}
+            String chunk=text.substring(from,to);from=to;
+            String q="List the personal names of people (given names and full names) that appear in this Korean text. "
+                +"Only proper names, not titles, roles, family words or ordinary nouns. Write each in hangul without particles, separated by commas. "
+                +"If there are none, answer NONE.\n\n"+chunk;
+            JSONObject body=new JSONObject().put("messages",new JSONArray().put(new JSONObject().put("role","user").put("content",q)))
+                .put("max_tokens",200).put("temperature",0).put("chat_template_kwargs",new JSONObject().put("enable_thinking",false));
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("[\\uAC00-\\uD7A3]{2,5}").matcher(translator.chat(body));
+            while(m.find())if(chunk.contains(m.group()))names.add(m.group());
+        }
+        return new JSONObject().put("names",new JSONArray(names));
+    }
+
     static void send(HttpExchange x,int status,String mime,byte[] bytes,String csp) throws IOException {
         x.getResponseHeaders().add("Content-Type",mime+(mime.startsWith("text/")||mime.contains("json")||mime.contains("javascript")?"; charset=utf-8":""));
-        x.getResponseHeaders().add("Cache-Control",status==200&&!mime.startsWith("text/html")&&!mime.equals("application/json")&&!mime.contains("javascript")?"max-age=3600":"no-store");
+        // Stylesheets are never cached either: a cached app.css outlived an app update by an hour (new pages unstyled).
+        x.getResponseHeaders().add("Cache-Control",status==200&&!mime.startsWith("text/html")&&!mime.startsWith("text/css")&&!mime.contains("xhtml")&&!mime.equals("application/json")&&!mime.contains("javascript")?"max-age=3600":"no-store");
         x.getResponseHeaders().add("X-Content-Type-Options","nosniff");
         if(csp!=null)x.getResponseHeaders().add("Content-Security-Policy",csp);
         x.sendResponseHeaders(status,bytes.length==0?-1:bytes.length);

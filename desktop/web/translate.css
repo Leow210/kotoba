@@ -1,0 +1,48 @@
+/* The Mac's Translate page. */
+/* The sidebar's buttons close up in a short window, so Settings stays on screen. */
+html.desktop .tabbar button{flex:0 1 68px;min-height:44px}
+html.desktop #screen-translate>.head>.tl-head,html.desktop #screen-translate>.scroll>.tl{max-width:1100px;margin-left:auto;margin-right:auto}
+.tl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.tl-engines{display:flex;flex-wrap:wrap;gap:6px}
+.tl-engines .chip.off:not(.on){opacity:.5}
+.tl{padding:0 16px 28px}
+.tl select,.tl-context input{font:inherit;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);min-width:0}
+.tl-langs{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.tl-langs select{flex:1;font-weight:600}
+.tl-swap{flex:none;width:40px;height:34px;border-radius:9px;background:var(--sunken);color:var(--ink);font-size:17px}
+.tl-row{display:flex;align-items:baseline;gap:10px}
+.tl-label{flex:none;font-size:12.5px;font-weight:600;color:var(--muted)}
+.tl-chips{display:flex;flex-wrap:wrap;gap:6px}
+.tl-more{margin:8px 0 12px}
+.tl-more summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)}
+.tl-more summary span{font-weight:500;color:var(--muted)}
+.tl-fields{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.tl-fields label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted)}
+.tl-fields select,.tl-fields input{font-size:14px;font-weight:400}
+.tl-fields .tl-context{flex:1 1 280px}
+.tl-panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:12px}
+.tl-pane{display:flex;flex-direction:column;min-height:240px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.tl-pane:focus-within{border-color:var(--accent)}
+.tl-out{background:var(--sunken)}
+.tl-source,.tl-result{flex:1;min-height:180px;padding:14px 16px;font-size:19px;line-height:1.65;overflow-wrap:anywhere}
+.tl-source{border:0;outline:0;resize:vertical;background:transparent;color:var(--ink);font-family:var(--sans)}
+.tl-result{white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.tl-result:empty::before{content:'Translation';color:var(--muted)}
+.tl-roman{margin:0 16px 10px;padding-top:10px;border-top:1px dashed var(--line);font-size:16px;line-height:1.6;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.tl-roman[hidden]{display:none}
+.tl-roman.waiting{font-style:italic;opacity:.7}
+.tl-roman.failed{color:var(--danger);font-size:13px}
+.tl-out.stale .tl-result,.tl-out.stale .tl-roman,.tl-result.waiting{opacity:.5}
+.tl-result.failed,.tl-card-text.failed{color:var(--danger);font-size:14px}
+.tl-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;padding:8px 10px}
+.tl-foot>span{margin-right:auto;padding-left:6px;font-size:12px;color:var(--muted)}
+.tl-foot .btn.small{height:30px;padding:0 10px;font-size:13px;border-radius:9px}
+.tl-foot .btn[hidden]{display:none}
+.tl-foot .btn:disabled{opacity:.4;cursor:default}
+.tl-out .tl-foot .btn:not(.primary){background:var(--surface)}
+.tl-auto{display:flex;align-items:center;gap:5px;margin-right:4px;font-size:12.5px;color:var(--muted)}
+.tl-card{margin-top:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:12px 16px}
+.tl-card>b{font-size:12.5px;color:var(--muted)}
+.tl-card-text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px;line-height:1.65;user-select:text;-webkit-user-select:text}
+.tl-card-text.waiting{color:var(--muted);font-style:italic}
+.tl-note{margin:12px 2px 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
