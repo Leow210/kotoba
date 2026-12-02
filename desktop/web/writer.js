@@ -34,7 +34,7 @@
     screen.innerHTML=`<div class="head head-row"><div><h1>Write</h1><p class="sub">Documents in ~/Documents/Kotoba, with the dictionary, 類語 and a grammar check beside the page</p></div>
         <div><button class="btn small" data-a="folder">Show in Finder</button> <button class="btn small primary" data-a="new">＋ New document</button></div></div>
       <div class="scroll"><div class="wr-home">${docs.length?docs.map((d,i)=>`<button class="wr-card" data-i="${i}"><b>${esc(d.title)}</b><span class="wr-prev${d.vertical?' v':''}">${esc(d.preview)||'<i>Empty</i>'}</span><small>${fmtDate(d.updated)}</small></button>`).join('')
-        :`<div class="empty"><span class="glyph">書</span><h2>Write something</h2>A diary entry, a message, an essay. Select a word to see it in your dictionaries, brainstorm alternatives in 類語例解, and let Gemma check the grammar.</div>`}</div></div>`;
+        :`<div class="empty"><span class="glyph">書</span><h2>Write something</h2>A diary entry, a message, an essay. Select a word and press ⌘D to see it in your dictionaries, brainstorm alternatives in 類語例解, and let Gemma check the grammar.</div>`}</div></div>`;
     screen.querySelector('[data-a="new"]').onclick=handle(()=>openDoc(null));
     screen.querySelector('[data-a="folder"]').onclick=handle(async()=>{const r=await api('doc.folder');mac({type:'reveal',path:r.path});});
     screen.querySelectorAll('[data-i]').forEach(b=>{
@@ -76,7 +76,7 @@
         <div class="wr-foot"><span class="wr-status"></span><span class="wr-count"></span></div>
       </div>
       <aside class="wr-side">
-        <div class="wr-tabs"><button data-p="dict">辞書</button><button data-p="thes">類語</button><button data-p="gram">文法</button></div>
+        <div class="wr-tabs"><button data-p="dict" title="Look up the selected word (⌘D)">辞書</button><button data-p="thes" title="Selected word in the thesaurus (⌘T)">類語</button><button data-p="gram">文法</button></div>
         <div class="wr-panel" data-panel="dict"></div>
         <div class="wr-panel" data-panel="thes"></div>
         <div class="wr-panel" data-panel="gram"></div>
@@ -161,6 +161,7 @@
     ed.addEventListener('keydown',e=>{
       if(e.metaKey&&e.key==='s'){e.preventDefault();current.dirty=true;saveNow();}
       if(e.metaKey&&e.key==='r'){e.preventDefault();handle(furigana)();}
+      if(e.metaKey&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&(e.key==='d'||e.key==='t')){e.preventDefault();lookupSelected(e.key==='d'?'dict':'thes');}
     });
     screen.querySelector('[data-a="home"]').onclick=handle(async()=>{await saveNow();renderHome();});
     screen.querySelectorAll('[data-cmd]').forEach(b=>b.onmousedown=e=>{e.preventDefault();document.execCommand(b.dataset.cmd);markDirty();});
@@ -171,7 +172,7 @@
     screen.querySelector('[data-a="smaller"]').onclick=()=>size(-1);
     screen.querySelector('[data-a="bigger"]').onclick=()=>size(1);
   }
-  let lastSelected='';
+  let shown={};   // the word last sent to each side panel from the text
   let selectedAt=null;   // which occurrence of the word is selected in the text, so its own sentence is used
   /** How many times the word appears in the editor before this selection (furigana ignored). */
   function occurrencesBefore(range,word){
@@ -181,19 +182,22 @@
       const t=frag.textContent;let n=0,i=-1;while((i=t.indexOf(word,i+1))>=0)n++;return n;
     }catch(e){return 0;}
   }
-  const onEditorSelection=debounce(()=>{
-    const ed=editor();if(!ed||tab!=='write')return;
-    const sel=getSelection();if(!sel.rangeCount||!ed.contains(sel.anchorNode))return;
+  /** The word selected in your text, if any; remembers which occurrence it is. */
+  function selectedWord(){
+    const ed=editor();const sel=getSelection();
+    if(!ed||!sel.rangeCount||!ed.contains(sel.anchorNode))return '';
     const text=sel.toString().trim();
-    if(!text||text.length>30||/\n/.test(text)||text===lastSelected)return;
-    lastSelected=text;
+    if(!text||text.length>30||/\n/.test(text))return '';
     selectedAt={word:text,nth:occurrencesBefore(sel.getRangeAt(0),text)};
-    if(panel==='thes')brainstorm(text);else if(panel==='dict')dictLookup(text);
-  },350);
-  // The selected word goes to the side panel (dictionary, or 類語 when that's open).
-  document.addEventListener('selectionchange',onEditorSelection);
+    return text;
+  }
+  // Selecting text alone looks nothing up: ⌘D / ⌘T, or a click on 辞書 / 類語, sends the selected word to the side panel.
+  function lookupSelected(name){
+    if(!selectedWord()){toast('Select a word in the text first');return;}
+    showPanel(name,true);
+  }
   // For tools/mac.py tests.
-  window.__writer={readingOf:(t)=>readingOf(t),dictLookup:(t)=>dictLookup(t),brainstorm:(t)=>brainstorm(t),checkGrammar:(t)=>checkGrammar(t),selectText:(a,b)=>selectText(a,b),state:()=>({current,panel,lastSelected})};
+  window.__writer={readingOf:(t)=>readingOf(t),dictLookup:(t)=>dictLookup(t),brainstorm:(t)=>brainstorm(t),checkGrammar:(t)=>checkGrammar(t),selectText:(a,b)=>selectText(a,b),state:()=>({current,panel,shown})};
 
   /** Furigana: the selected word gets a reading (the dictionary's, to confirm or change); okurigana stay outside. */
   async function furigana(){
@@ -243,19 +247,22 @@
 
   // ---------- side panel ----------
   let panel='dict';
-  function showPanel(name){
+  function showPanel(name,again){
     panel=name;store.set('write.panel',name);
     screen.querySelectorAll('.wr-tabs [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===name));
     screen.querySelectorAll('.wr-panel').forEach(p=>p.hidden=p.dataset.panel!==name);
-    const sel=getSelection();const ed=editor();
-    const text=sel.rangeCount&&ed&&ed.contains(sel.anchorNode)?sel.toString().trim():'';
-    if(text&&text.length<=30){lastSelected=text;if(name==='thes')brainstorm(text);if(name==='dict')dictLookup(text);}
+    // A tab click with the same word still selected leaves the panel where you were browsing.
+    const text=selectedWord();
+    if(!text||(name!=='dict'&&name!=='thes')||(!again&&shown[name]===text))return;
+    shown[name]=text;
+    if(name==='thes')brainstorm(text);else dictLookup(text);
   }
   function buildPanels(){
-    screen.querySelectorAll('.wr-tabs [data-p]').forEach(b=>b.onclick=()=>showPanel(b.dataset.p));
+    shown={};
+    screen.querySelectorAll('.wr-tabs [data-p]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>showPanel(b.dataset.p);});
     const P=(n)=>screen.querySelector(`[data-panel="${n}"]`);
-    P('dict').innerHTML=`<div class="wr-search"><input type="search" placeholder="Look up a word" data-q="dict"></div><div class="wr-out" data-out="dict"><p class="wr-hint">Select a word in your text, or type one here.</p></div>`;
-    P('thes').innerHTML=`<div class="wr-search"><input type="search" placeholder="類語: type a word (${esc({ja:'思う, 美しい',zh:'美麗, 思考',ko:'생각하다, 아름답다',de:'schön, denken'}[current.lang]||'')}…)" data-q="thes"></div><div class="wr-out" data-out="thes"><p class="wr-hint">Type a word, or select one in your text, to see its entries in your thesaurus dictionaries (${esc(thesaurusGroups().map(g=>g.split('/')[0]).join(', ')||'none found')}). Double-click a word in an entry to brainstorm from it; select one and press <b>Use</b> to put it in your text.</p></div>`;
+    P('dict').innerHTML=`<div class="wr-search"><input type="search" placeholder="Look up a word" data-q="dict"></div><div class="wr-out" data-out="dict"><p class="wr-hint">Select a word in your text and press ⌘D, or type one here.</p></div>`;
+    P('thes').innerHTML=`<div class="wr-search"><input type="search" placeholder="類語: type a word (${esc({ja:'思う, 美しい',zh:'美麗, 思考',ko:'생각하다, 아름답다',de:'schön, denken'}[current.lang]||'')}…)" data-q="thes"></div><div class="wr-out" data-out="thes"><p class="wr-hint">Type a word, or select one in your text and press ⌘T, to see its entries in your thesaurus dictionaries (${esc(thesaurusGroups().map(g=>g.split('/')[0]).join(', ')||'none found')}). Double-click a word in an entry to brainstorm from it; select one and press <b>Use</b> to put it in your text.</p></div>`;
     P('gram').innerHTML=`<div class="wr-gram-actions"><button class="btn small primary" data-a="check-all">Check the document</button><button class="btn small" data-a="check-sel">Check selection</button></div><div class="wr-out" data-out="gram"><p class="wr-hint">Gemma 4 (on this Mac) reads your text for grammar, particles, conjugation, spelling and unnatural phrasing. Nothing leaves your computer. The first check loads the model (about a minute).</p></div>`;
     const dq=P('dict').querySelector('input'),tq=P('thes').querySelector('input');
     dq.addEventListener('keydown',e=>{if(e.key==='Enter'&&dq.value.trim())dictLookup(dq.value.trim());});

@@ -68,8 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if #available(macOS 13.3, *) { web.isInspectable = true }
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Kotoba"
+        window.title = "Kotoba"// still named in the Window menu and Mission Control
         window.titlebarAppearsTransparent = true
+        // The page runs under the transparent title bar, so a drawn title sat on top of its own bars and buttons.
+        window.titleVisibility = .hidden
         window.minSize = NSSize(width: 640, height: 480)
         window.contentView = web
         window.center()
@@ -359,7 +361,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let viewItem = NSMenuItem(); main.addItem(viewItem)
         let view = NSMenu(title: L("View"))
         view.addItem(withTitle: L("Reload"), action: #selector(reload), keyEquivalent: "r")
+        // ⌃⌘F, as in other Mac apps: ⌘F finds text in the reader.
         view.addItem(withTitle: L("Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
         view.addItem(.separator())
         let read = view.addItem(withTitle: L("Read Screen Text (works in games)"), action: #selector(readScreen), keyEquivalent: "")
         read.target = self

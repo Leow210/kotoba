@@ -10,6 +10,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/core" "$APP/Contents/Resources/assets" "$APP/Contents/Resources/web"
 cp "$HERE/mac/.build/release/Kotoba" "$APP/Contents/MacOS/Kotoba"
 cp "$HERE/mac/.build/release/KotobaOCR" "$APP/Contents/MacOS/kotoba-ocr"
+cp "$HERE/mac/Kotoba.icns" "$APP/Contents/Resources/"
 cp "$HERE/build/kotoba-core.jar" "$HERE"/libs/*.jar "$APP/Contents/Resources/core/"
 # The phone's interface, with the OCR models for the comic reader's text layer.
 ( cd "$HERE/../android/assets" && find . -type f | while IFS= read -r f; do mkdir -p "$APP/Contents/Resources/assets/$(dirname "$f")"; cp "$f" "$APP/Contents/Resources/assets/$f"; done )
@@ -24,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Kotoba</string>
   <key>CFBundleDisplayName</key><string>Kotoba</string>
   <key>CFBundleIdentifier</key><string>app.kotoba.desktop</string>
+  <key>CFBundleIconFile</key><string>Kotoba.icns</string>
   <key>CFBundleExecutable</key><string>Kotoba</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

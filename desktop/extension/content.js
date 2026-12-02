@@ -20,6 +20,7 @@
  * becomes the example, the page title and address the note). Hold Shift over a word inside an entry for another popup.
  * Only the text under the pointer is read, and only while Shift is held. The video helper (kotoba-video.user.js) covers
  * streaming sites' captions, so those sites are left out here. Tampermonkey's menu turns it off for a site.
+ * Pages served from this Mac (SillyTavern on localhost:8000, say) are looked up too; only Kotoba's own pages are skipped.
  * The key and address are filled in when Kotoba makes the install link (Video › Browser page lookup).
  */
 (() => {
@@ -110,6 +111,8 @@ function darkenDoc(doc){
 
   let kTheme = '';
   if (document.getElementById('kotoba-web-pop')) return;
+  // Kotoba's own pages (its server on 127.0.0.1, if one is opened in the browser) have their own lookup.
+  if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) && /^Kotoba\b/.test(document.title)) return;
   const KEY = __cfg['kotoba.key'] || '', PORT = __cfg['kotoba.port'] || '47823';
   const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   // Sites it's switched off for (Tampermonkey's storage, shared by every site).
