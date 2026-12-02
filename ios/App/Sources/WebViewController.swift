@@ -150,7 +150,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKURLSc
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.measureInk(label: "after debug.js") }
             }
         }
-        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in if debugOn { appLog("[mem] \(footprintMB()) MB") } }
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard debugOn, let s = self?.web?.scrollView else { return }
+            appLog("[mem] \(footprintMB()) MB zoom \(s.zoomScale) (\(s.minimumZoomScale)-\(s.maximumZoomScale))")
+        }
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
             guard debugOn else { return }
             self?.web.evaluateJavaScript(probe) { result, error in

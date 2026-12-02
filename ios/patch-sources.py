@@ -4,7 +4,7 @@
 The shared classes stay untouched for the phone and the Mac; the copy that J2ObjC translates gets autorelease pools around the
 per-entry work of dictionary imports (see shim/app/kotoba/ios/Pool.java).
 """
-import sys, os
+import sys, os, re
 
 root = sys.argv[1]
 
@@ -23,14 +23,17 @@ patch('Yomitan.java', "                each.accept(value());",
 patch('MdictFile.java', "                visitor.key(new String(block,pos,end-pos,charset),offset);",
       f"                {POOL_ON}visitor.key(new String(block,pos,end-pos,charset),offset);{POOL_OFF}")
 
-# J2ObjC's Files.write (Files.newByteChannel underneath) throws a NullPointerException on iOS: write with a stream instead
-# (Pool.writeFile in shim/app/kotoba/ios/Pool.java). Covers comic thumbnails/covers and the accent trainer's files.
+# J2ObjC's Files.write and Files.readAllBytes (Files.newByteChannel underneath) throw a NullPointerException on iOS: use
+# streams instead (Pool.writeFile / Pool.readFile in shim/app/kotoba/ios/Pool.java). Covers adding and opening books, sync,
+# comic pages and covers, Listening sets and the accent trainer's files.
 for name in sorted(os.listdir(root)):
     if not name.endswith('.java'):
         continue
     p = os.path.join(root, name)
     s = open(p, encoding='utf-8').read()
-    t = s.replace('java.nio.file.Files.write(', 'app.kotoba.ios.Pool.writeFile(')
-    t = __import__('re').sub(r'(?<![\w.])Files\.write\(', 'app.kotoba.ios.Pool.writeFile(', t)
+    t = s
+    for call, ours in (('write', 'writeFile'), ('readAllBytes', 'readFile')):
+        t = t.replace(f'java.nio.file.Files.{call}(', f'app.kotoba.ios.Pool.{ours}(')
+        t = re.sub(rf'(?<![\w.])Files\.{call}\(', f'app.kotoba.ios.Pool.{ours}(', t)
     if t != s:
         open(p, 'w', encoding='utf-8').write(t)

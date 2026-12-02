@@ -4,7 +4,6 @@ import android.content.Context;
 import java.io.File;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -141,10 +140,10 @@ public final class Core {
             case "sync.now":return syncNow();
             case "wordlist.importPath":{
                 File f=new File(d.getString("path"));
-                return routes.wordlists.importText(f.getName(),new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
+                return routes.wordlists.importText(f.getName(),new String(app.kotoba.ios.Pool.readFile(f.toPath()),StandardCharsets.UTF_8));
             }
             case "restore":
-                return routes.store.restore(new JSONObject(new String(Files.readAllBytes(new File(d.getString("path")).toPath()),StandardCharsets.UTF_8)));
+                return routes.store.restore(new JSONObject(new String(app.kotoba.ios.Pool.readFile(new File(d.getString("path")).toPath()),StandardCharsets.UTF_8)));
             case "export.data":{
                 String[] r=routes.export(d.getString("kind"),d.optJSONObject("data")==null?new JSONObject():d.getJSONObject("data"));
                 if(r==null)throw new Exception("Unknown export");
@@ -173,7 +172,7 @@ public final class Core {
         JSONObject r=sync.run(new Sync.Folder(){
             @Override public List<String> names(){String[] n=dir.list();return n==null?new ArrayList<String>():java.util.Arrays.asList(n);}
             @Override public long modified(String name){return new File(dir,name).lastModified();}
-            @Override public byte[] read(String name) throws Exception {return Files.readAllBytes(new File(dir,name).toPath());}
+            @Override public byte[] read(String name) throws Exception {return app.kotoba.ios.Pool.readFile(new File(dir,name).toPath());}
             @Override public void write(String name,byte[] data) throws Exception {
                 // Written beside and renamed, so a sync service never picks up half a file.
                 File tmp=new File(dir,"."+name+".tmp");app.kotoba.ios.Pool.writeFile(tmp.toPath(),data);

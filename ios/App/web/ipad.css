@@ -4,6 +4,7 @@ html.ipad .tabbar [data-tab="music"],
 html.ipad .translation-settings,
 html.ipad .remote-settings-row{display:none!important}
 html.ipad,html.ipad body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+html.ipad{touch-action:manipulation}
 html.ipad .tabbar{padding-left:env(safe-area-inset-left)}
 
 /* Reading: the sidebar and the page's controls come and go together. The page keeps the full width, so showing the sidebar

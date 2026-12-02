@@ -17,12 +17,23 @@ public final class Pool {
     public static native void pop(long pool) /*-[ objc_autoreleasePoolPop((void *)pool); ]-*/;
 
     /**
-     * Writes a whole file. J2ObjC's java.nio.file.Files.write goes through Files.newByteChannel, which isn't implemented
-     * there and throws a NullPointerException; a plain stream works. patch-sources.py points the shared classes'
-     * Files.write calls here. (It lives in this class because the Xcode project lists its translated files one by one.)
+     * Whole-file reads and writes with plain streams. J2ObjC's java.nio.file.Files.write and readAllBytes go through
+     * Files.newByteChannel, which throws a NullPointerException on the iPad. patch-sources.py points the shared classes'
+     * calls here. (They live in this class because the Xcode project lists its translated files one by one.)
      */
     public static java.nio.file.Path writeFile(java.nio.file.Path path, byte[] data) throws java.io.IOException {
-        try (java.io.FileOutputStream out = new java.io.FileOutputStream(path.toFile())) { out.write(data); }
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(path.toString())) { out.write(data); }
         return path;
+    }
+
+    public static byte[] readFile(java.nio.file.Path path) throws java.io.IOException {
+        java.io.File file = new java.io.File(path.toString());
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
+            long length = file.length();
+            if (length > Integer.MAX_VALUE - 8) throw new java.io.IOException("That file is too large.");
+            byte[] data = new byte[(int) length];
+            in.readFully(data);
+            return data;
+        }
     }
 }

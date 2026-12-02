@@ -5,6 +5,9 @@
  */
 (function(){
   document.documentElement.classList.add('desktop','ipad');
+  // The app never zooms as a page (two quick taps on a button zoomed far in); comics zoom with their own pinch.
+  const viewport=document.querySelector('meta[name="viewport"]');
+  if(viewport)viewport.content+=',maximum-scale=1,user-scalable=no';
   // Touch has no hover: a tap on a book word looks it up, as on the phone.
   try{if(localStorage.getItem('desktop.clickLookup')===null)localStorage.setItem('desktop.clickLookup','true');}catch(e){}
   const native=(msg)=>{try{window.webkit.messageHandlers.kotoba.postMessage(msg);return true;}catch(e){return false;}};

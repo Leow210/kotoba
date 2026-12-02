@@ -28,7 +28,7 @@ public final class BitmapFactory {
     }
     public static Bitmap decodeFile(String path){return decodeFile(path,null);}
     public static Bitmap decodeFile(String path,Options o){
-        try{byte[] b=java.nio.file.Files.readAllBytes(new java.io.File(path).toPath());return decodeByteArray(b,0,b.length,o);}
+        try{byte[] b=app.kotoba.ios.Pool.readFile(new java.io.File(path).toPath());return decodeByteArray(b,0,b.length,o);}
         catch(java.io.IOException e){return null;}
     }
 }
