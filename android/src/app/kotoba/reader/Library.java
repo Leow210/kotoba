@@ -1925,6 +1925,8 @@ public class Library {
                 int found=0;
                 if(nounParticle)continue;// 편지를 is 편지 + 를, not 편다 (펴다) + -지를
                 for(Deinflect.Candidate c:Deinflect.korean(verb,w->{try{return koKey(w);}catch(Exception e){return false;}},this::koreanStems)){
+                    // A listed noun + an ending isn't a 하다 verb with its 하 dropped: 지적인 is 지적 + 인, not 지적다 → 지적하다.
+                    if(koKey(sp[0])&&!c.steps.isEmpty()&&c.steps.get(0).label.startsWith("하 "))continue;
                     JSONArray r2=koEntries(c.base);if(r2.length()==0)continue;
                     String ex=c.explain().replaceAll("\\s*·?\\s*plain$","");
                     add.accept(new JSONObject().put("base",c.base).put("explain",(ex.isEmpty()?"":ex+" + ")+"ending -"+sp[1]).put("chain",withEnding(c,sp[1]).shown()).put("items",r2).put("extra",koEntries(endingKey)),c.base);
@@ -1934,6 +1936,12 @@ public class Library {
         }
         // Where different splits compete (가나면서: 가나다 + -면서 or 가다 + -나면서), the more common word leads.
         preferCommon(out,endingsFrom,out.size());
+        // 3b. Noun + the copula's adnominal 인 (지적인 "intellectual", 학생인 "who is a student"), when the dictionary has no such word.
+        if(whole.length()==0&&word.length()>=3&&word.endsWith("인")){
+            String noun=word.substring(0,word.length()-1);
+            JSONArray rows=koEntries(noun);
+            if(rows.length()>0)add.accept(new JSONObject().put("base",noun).put("explain","noun + 이다 (인)").put("chain",noun+" + 인").put("items",rows).put("extra",koEntries("이다")),noun);
+        }
         // 4. Noun + one or two particles (학교에도, 친구들에게).
         for(String p1:KO_PARTICLES){
             if(word.length()<=p1.length()||!word.endsWith(p1))continue;
