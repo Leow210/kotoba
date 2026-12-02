@@ -1,6 +1,6 @@
 # Kotoba 詞
 
-Kotoba is a personal Android dictionary and flashcard app that I built around my own MDict (`.mdx`/`.mdd`) files, including Monokakido exports. It keeps the dictionaries' original typography, images and audio, and makes it easy to save a lookup as a spaced-repetition card. It does not need an account, and works offline except for song lyrics.
+Kotoba is a personal Android dictionary and flashcard app that I built around my own MDict (`.mdx`/`.mdd`) files, including Monokakido exports. It keeps the dictionaries' original typography, images and audio, and makes it easy to save a lookup as a spaced-repetition card. It does not need an account, and works offline except for song lyrics and Ask (questions to Claude, with your own API key).
 
 I mainly use it for **Japanese, Korean, Chinese, Thai and Russian**. The [project page](https://leow210.github.io/kotoba/) has short videos of the main features.
 
@@ -75,6 +75,11 @@ Tap a preview to play the video. Each one is silent and about 15–25 seconds lo
 - **The plain word too:** when one dictionary lists a phrase or a conjugated form as its own entry (気取った, 綺麗な, 変な, 一緒に), the pop-up also brings the plain word from every dictionary (気取る, 綺麗, 変, 一緒), first when more dictionaries have it.
 - **Frequency on kana searches:** each written word gets its own rank (けんのう → 権能 25,553, 献納 78,367); the kana rank only shows for words written in kana.
 - **Ambiguous Korean forms keep both readings.** 걸었다고 can be 걷다 ("walk") or 걸다 ("bet"); the popups show the first with **or 걸다** to switch. Context decides where it can: 비운 right before another word (비운 자리) is 비우다's modifier form first, while 비운의 is the noun 비운 (否運) + 의.
+- **Hanja (home tool, experimental):** paste Korean and get it in mixed script (國漢文): 저는 대학교에서 경제학을 공부했어요 → 저는 大學校에서 經濟學을 工夫했어요. Each word is analysed as in a lookup (particles and endings stay in hangul), and its hanja come from the Korean Yomitan dictionaries' homograph heads (STDICT, KRDICT 〔沙果〕, the hanja dictionary 【料理하다】). KRDICT's ⭐ pick the homograph (사과를 → 沙果를, 사과했다 → 謝過했다), and a common native word keeps its hangul. Guesses are underlined; tap a word to see its homographs with a short gloss, and the pick is remembered. One-syllable words (수, 이, 권) stay in hangul unless **1-syllable words** is on. Shown as 漢字, ruby, or 漢字(한글) for copying. The popup's first row looks the Korean word up in the dictionaries (to check a wrong conversion), as does tapping the small hangul in ruby mode.
+  - **In the reader:** Display › **Hanja (mixed script)** (Korean books) shows the book this way. Hangul is swapped for hanja character for character, so positions, highlights and taps keep working, and lookups, selections and sentence cards use the Korean (民需는 looks up 민수는). A chapter converts from the page on screen onwards (about 5 s for 4,000 characters on the Mac the first time). **Names stay in hangul** across a whole text or chapter: a surname + given name no dictionary explains (박성훈, which also covers 성훈이야), names with 씨 or the extra -이 (지훈이는), and any you mark with **It's a name** in a word's popup. A bare given name (민수) needs the local model or that button.
+  - **Local model (Mac):** the Hanja tool's **Local model** switch has the translator's Gemma 4 26B pick each ambiguous word's homograph from its sentence, with "a name, keep hangul" as a choice (about 0.5 s a word; the first use loads the model). The reader uses it too (Display › **Hanja: local model**, the same switch), refining a chapter in the background from the page on screen. On 61 test sentences, hanja F1 goes from 93% to 97% (`tools/hanja_bench/RESULTS.md`).
+- **Saved hanja:** in the reader, **漢** in the top bar turns mixed script on and off. Each chapter's conversion, the local model's picks included, is saved with the book and shown at once next time; Display › **Redo the hanja** (this chapter or the whole book) converts again.
+- **Find in a book (Mac):** ⌘F searches every chapter's text (a mixed-script page by its Korean); Enter or ⌘G goes to the next match, Shift to the previous, Esc closes. Full screen is ⌃⌘F.
 - **Lookups are fast** even on a whole speech bubble: a lookup stops at the longest start of the text that begins any headword, and verb stems and kana-for-kanji spellings are cached, so tapping a word takes a few milliseconds (at most ~0.1 s for Korean) on the phone.
 - There are separate modes for text contained in a headword, a definition or an example. Substring matching also makes the search usable for Thai text without spaces.
 - Conjugated words are traced back to their dictionary form, with a short grammar breakdown:
@@ -133,7 +138,7 @@ Tap a preview to play the video. Each one is silent and about 15–25 seconds lo
 - Play a song in Spotify, YouTube Music, NetEase… and **♪ Lyrics** (Explore; the Mac's Music tab) shows its time-synced lyrics, the current line highlighted and followed. The phone reads the song and its position from Android's media sessions (Notification access, allowed once); the Mac asks the Spotify and Music apps, and gets YouTube Music from the [YouTube Music desktop app](https://github.com/th-ch/youtube-music)'s API Server plugin (turn it on in the app; Kotoba asks it for a token once) or from the browser helper. That app reports its position loosely, so lines can sit a little off; Earlier / Later fix it per song.
 - Tap a word for its entry (the music pauses meanwhile and plays on after); each line can be translated, kept as a sentence card (with the song and time), copied, or played from. NetEase's translations show under the lines.
 - Lyrics come from YouTube Music (timed lines, in the song's own script, found by title, artist and length; the same text Spotify shows), then [LRCLIB](https://lrclib.net) (open, synced .lrc), NetEase Cloud Music, Bugs (Korean) and Kugou (Chinese, Japanese and Korean pop), whichever has the song first, matched by title, artist, length and script (so a Vietnamese version of a Japanese song isn't taken), cached per song. Genius blocks automated requests, so it isn't used. Earlier / Later nudge the timing (kept per song); 🔍 searches by hand.
-- This is the one feature that goes online: the phone app has internet access for lyrics only.
+- Lyrics and Ask are what go online on the phone.
 
 ### Listening (Glossika-style)
 - **聴 Listening** (home screen; the Mac sidebar): sets of spoken lines, each heard ×1–3 with a pause to repeat it (none, brief, short, long), at 0.8–2× speed. The text shows after the first hearing (or always, or never), the English underneath if wanted, and every word can be tapped (Mac: Shift-hover) for its entry, whose Save makes the card; ☆ keeps the whole line as a sentence card with its voice.
@@ -152,7 +157,10 @@ Tap a preview to play the video. Each one is silent and about 15–25 seconds lo
   - Korean words show their hanja underneath (가격 / 價格).
 - **List or grid, list order or あいう:** every word list can be shown as a list or as a grid of headwords (no numbers), in its own order (with sections) or sorted by reading. Flashcard folders also have a grid view.
 - **Furoku (付録):** each dictionary's appendix pages and PDFs, with Monokakido's Japanese titles and grouping, as a grid. Vertical pages fill the screen.
-- **Translate:** sends a selection to the Google Translate app. The phone app's only internet use is lyrics.
+- **Translate:** sends a selection to the Google Translate app.
+- **Ask (Claude):** questions about a word or sentence, answered by Claude Haiku with your own API key (the Mac can also use its local model). Ask is on selections, lookups and comic bubbles, and on the phone beside every sentence in lyrics, audiobooks and Listening. Only the text asked about, the text around it and your questions are sent.
+  - **Key:** Library › Ask on the phone, Settings › Ask on the Mac. It stays in a private file on the device, outside backups.
+  - **Sharing the key:** **Share** puts it in the sync folder encrypted with a passphrase you choose (AES-GCM, PBKDF2); type that passphrase once on each other device. A changed or removed key follows at the next sync. Not on the iPad yet.
 
 ### Scanning text on other screens
 - **写 Scan text** (search screen): photograph a game, visual novel or any screen with Kotoba's own camera (flashlight toggle; photos never go to the phone's gallery), or open or share a screenshot to Kotoba.
@@ -247,6 +255,7 @@ PaddleOCR-VL: download `PaddleOCR-VL-1.6.litertlm` from [litert-community/Paddle
 | `…/Extras.java`, `tools/export_extras.py` | Furoku titles/pages and dictionary selections exported from the Monokakido Mac app |
 | `…/Ocr.java` | On-device text detection and recognition for comic pages and scans |
 | `…/Spacing.java` | Korean word-spacing model (ONNX) and the few splits it gets wrong |
+| `…/Hanja.java`, `assets/hanja.js` | Hanja converter: homograph heads from Korean entries, hanja-to-syllable alignment (`Library.hanjaText` picks the word and homograph) |
 | `…/Lyrics.java`, `NowPlaying.java` | Synced lyrics (LRCLIB, NetEase) and what's playing |
 | `desktop/core/…/DesktopServer.java` | The Mac app's server: Apple Vision (`VisionOcr`) and HunyuanOCR (`HunyuanReader`) readers, music and YouTube Music control |
 | `desktop/hunyuan/server.py` | HunyuanOCR helper process for the Mac |
@@ -349,7 +358,7 @@ This section holds the context needed to keep developing Kotoba in a new session
     - Both expect `det.onnx`, `kor.onnx`/`ja.onnx` and the `*_dict.txt` files next to them. Copy them from `android/assets/ocr/`: `rec-ko.onnx` becomes `kor.onnx`, `rec-ja.onnx` becomes `ja.onnx`, `dict-ko.txt` becomes `kor_dict.txt`, `dict-ja.txt` becomes `ja_dict.txt`.
     - Test chapters come from `/sdcard/Mihon/downloads/…` via `adb pull`.
 - **Rules to keep:**
-  - The app has no INTERNET permission and stays offline. Translate hands off to the Google Translate app.
+  - The app goes online only for lyrics and Ask; nothing else is sent. Translate hands off to the Google Translate app.
   - Never modify the user's original dictionary, book or comic files.
   - Test files go in the app's folder (`/sdcard/Android/data/app.kotoba.reader/files/…`), never in `/sdcard/Download`.
 

@@ -31,6 +31,7 @@ public class Books {
         db.execSQL("CREATE TABLE IF NOT EXISTS highlights(id INTEGER PRIMARY KEY,book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,chapter INTEGER NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,text TEXT NOT NULL,color TEXT NOT NULL DEFAULT 'yellow',note TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS bookmarks(id INTEGER PRIMARY KEY,book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,chapter INTEGER NOT NULL,position TEXT NOT NULL,label TEXT NOT NULL DEFAULT '',progress REAL NOT NULL DEFAULT 0,created INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS highlights_book ON highlights(book_id,chapter)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS book_hanja(book_id INTEGER NOT NULL,chapter TEXT NOT NULL,part INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(book_id,chapter,part))");
     }
 
     static long now(){return System.currentTimeMillis()/1000;}
@@ -170,7 +171,33 @@ public class Books {
         if(r.length()>0&&!r.getJSONObject(0).getString("file").isEmpty())new File(dir,r.getJSONObject(0).getString("file")).delete();
         db.execSQL("DELETE FROM highlights WHERE book_id=?",new Object[]{id});
         db.execSQL("DELETE FROM bookmarks WHERE book_id=?",new Object[]{id});
+        db.execSQL("DELETE FROM book_hanja WHERE book_id=?",new Object[]{id});
         db.execSQL("DELETE FROM books WHERE id=?",new Object[]{id});
+    }
+
+    // ---------- saved hanja ----------
+    // A chapter's mixed-script conversion, as the reader made it (JSON), so it isn't worked out again. Kept in rows of
+    // 400k characters: Android can't read a single row much over a megabyte.
+
+    public synchronized String hanja(long id,String chapter) throws Exception {
+        JSONArray r=Store.rows(db,"SELECT data FROM book_hanja WHERE book_id=? AND chapter=? ORDER BY part",Long.toString(id),chapter);
+        StringBuilder s=new StringBuilder();
+        for(int i=0;i<r.length();i++)s.append(r.getJSONObject(i).getString("data"));
+        return s.toString();
+    }
+    public synchronized void saveHanja(long id,String chapter,String data){
+        db.execSQL("DELETE FROM book_hanja WHERE book_id=? AND chapter=?",new Object[]{id,chapter});
+        for(int from=0,part=0;from<data.length();part++){
+            int to=Math.min(data.length(),from+400_000);
+            if(to<data.length()&&Character.isHighSurrogate(data.charAt(to-1)))to--;
+            db.execSQL("INSERT INTO book_hanja(book_id,chapter,part,data) VALUES(?,?,?,?)",new Object[]{id,chapter,part,data.substring(from,to)});
+            from=to;
+        }
+    }
+    /** Forgets one chapter's conversion, or the whole book's (chapter ""). */
+    public synchronized void clearHanja(long id,String chapter){
+        if(chapter.isEmpty())db.execSQL("DELETE FROM book_hanja WHERE book_id=?",new Object[]{id});
+        else db.execSQL("DELETE FROM book_hanja WHERE book_id=? AND chapter=?",new Object[]{id,chapter});
     }
 
     synchronized ZipSource zip(long id) throws Exception {

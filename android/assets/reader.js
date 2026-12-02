@@ -1,7 +1,7 @@
 'use strict';
 /* Book reader: shelf, EPUB/TXT reading (horizontal/vertical, scroll/paged), lookup, highlights, bookmarks. */
 
-const READER_DEFAULTS={fontSize:19,lineHeight:1.8,margin:22,font:'book',rtheme:'light',writing:'auto',mode:'scroll',pageDir:'auto',pageBreaks:false,pageAnim:true,tapLookup:true};
+const READER_DEFAULTS={fontSize:19,lineHeight:1.8,margin:22,font:'book',rtheme:'light',writing:'auto',mode:'scroll',pageDir:'auto',pageBreaks:false,pageAnim:true,tapLookup:true,hanja:false};
 function readerDefaults(){try{return {...READER_DEFAULTS,...JSON.parse(localStorage.getItem('readerDefaults')||'{}')};}catch(e){return {...READER_DEFAULTS};}}
 const RTHEMES={light:{bg:'#fbf8f1',fg:'#22261f'},sepia:{bg:'#f1e7d2',fg:'#3b3122'},dark:{bg:'#121412',fg:'#d9d6cc'},black:{bg:'#000000',fg:'#c9c6bc'}};
 
@@ -119,15 +119,55 @@ async function openBook(id){
   const el=document.createElement('div');el.className='reader-page bare';
   el.innerHTML=`<iframe class="book-frame" data-f="frame" title="Book"></iframe>
     <div class="rd-top"><button class="icon-btn" data-a="back">${icon('back')}</button><div class="title"><b>${esc(book.title)}</b><small data-f="chapter"></small></div>
-      <button class="icon-btn" data-a="search" aria-label="Search the dictionary">${icon('search')}</button><button class="icon-btn" data-a="toc" aria-label="Contents">${icon('book')}</button><button class="icon-btn" data-a="mark" aria-label="Bookmark">${icon('bookmark')}</button><button class="icon-btn" data-a="aa" aria-label="Display settings">${icon('text')}</button><button class="icon-btn" data-a="hide" aria-label="Hide controls">${icon('down')}</button></div>
+      <button class="icon-btn rd-hanja" data-a="hanja" aria-label="Hanja (mixed script)" title="Hanja (mixed script)" hidden>漢</button><button class="icon-btn" data-a="search" aria-label="Search the dictionary">${icon('search')}</button><button class="icon-btn" data-a="toc" aria-label="Contents">${icon('book')}</button><button class="icon-btn" data-a="mark" aria-label="Bookmark">${icon('bookmark')}</button><button class="icon-btn" data-a="aa" aria-label="Display settings">${icon('text')}</button><button class="icon-btn" data-a="hide" aria-label="Hide controls">${icon('down')}</button></div>
     <div class="rd-bottom"><div class="rd-row"><button class="icon-btn" data-a="prevch" aria-label="Previous chapter">${icon('prev')}</button><input type="range" min="0" max="1000" value="0" data-f="slider" aria-label="Position in chapter"><button class="icon-btn" data-a="nextch" aria-label="Next chapter">${icon('next')}</button></div><div class="rd-meta"><span data-f="chname"></span><span data-f="pct"></span></div><button class="rd-hide" data-a="hide2">Hide controls ⌄</button></div>
     <div class="rd-status" data-f="status"></div><button class="rd-chapter-pill" data-f="pill" hidden></button>`;
   let clearHoverWiring=()=>{};
-  pushPage(el,{onClose:()=>{clearHoverWiring();savePosition(true);renderShelf();appBars();}});
+  pushPage(el,{onClose:()=>{++hj.token;clearHoverWiring();savePosition(true);renderShelf();appBars();}});
   const f=(n)=>el.querySelector(`[data-f="${n}"]`);
   const frame=f('frame');
   const state={chapter:0,doc:null,vertical:false,paged:false,highlights:[],loading:false};
   const bookmarkIcon=el.querySelector('[data-a="mark"]');
+  // Hanja: a Korean book in mixed script (國漢文). Each text node's hangul is swapped for mixed script of the same length
+  // (Library.hanjaText, hanjaJoin in hanja.js), so node paths and offsets (position, highlights, taps) stay valid, and
+  // lookups, selections and sentence cards read the hangul back (hangulOf).
+  // Each chapter's conversion (words, names, the local model's picks) is saved in the library and reused until redone.
+  const hj={orig:new WeakMap(),runs:new Map(),chars:new Map(),cache:new Map(),token:0,names:[],chapters:new Map()};
+  const isKorean=()=>/^ko/i.test(meta.language||'')||/[가-힣]/.test(state.doc?state.doc.body.textContent.slice(0,4000):'');
+  async function hanjaSaved(href){
+    if(!hj.chapters.has(href)){
+      let d={};try{d=JSON.parse((await api('book.hanja',{id,chapter:href})).data||'{}');}catch(e){console.error('hanja',e);}
+      if(!hj.chapters.has(href))hj.chapters.set(href,{parts:new Map(d.v===1?Object.entries(d.parts):[]),names:d.v===1?d.names:null,modelNames:!!d.modelNames,dirty:false});
+    }
+    return hj.chapters.get(href);
+  }
+  async function hanjaKeep(href,c){
+    if(!c.dirty||c.dead)return;// dead: redone since, its picks mustn't come back
+    c.dirty=false;
+    const parts=Object.fromEntries([...c.parts].map(([k,v])=>[k,hanjaSlim(v)]));
+    await api('book.hanja.save',{id,chapter:href,data:JSON.stringify({v:1,names:c.names,modelNames:c.modelNames,parts})});
+  }
+  async function setHanja(on){
+    settings.hanja=on;hanjaButton();
+    await api('book.settings',{id,settings});
+    // Off reloads the chapter, the simplest way back to the book's own text.
+    if(on)await hanjaChapter();else{++hj.token;await loadChapter(state.chapter,{anchor:currentAnchor()});}
+  }
+  /** Throws away the saved conversion (this chapter's, or the whole book's) and converts again. */
+  async function redoHanja(all){
+    ++hj.token;
+    const href=spine[state.chapter].href;
+    for(const [k,c] of hj.chapters)if(all||k===href){c.dead=true;hj.chapters.delete(k);}
+    await api('book.hanja.clear',{id,chapter:all?'':href});
+    hanjaForget();
+    if(!settings.hanja){settings.hanja=true;hanjaButton();await api('book.settings',{id,settings});}
+    await loadChapter(state.chapter,{anchor:currentAnchor()});
+  }
+  /** The 漢 button in the top bar (Korean books): mixed script on and off. */
+  function hanjaButton(){
+    const b=el.querySelector('[data-a="hanja"]');
+    b.hidden=!isKorean();b.classList.toggle('on',!!settings.hanja);b.setAttribute('aria-pressed',!!settings.hanja);
+  }
 
   el.querySelector('[data-a="back"]').onclick=()=>popPage();
   el.querySelector('[data-a="hide"]').onclick=()=>toggleChrome(false);
@@ -147,7 +187,8 @@ async function openBook(id){
   function chapterTitle(i){
     const href=spine[i]&&spine[i].href;
     let t='';for(const x of meta.toc){const h=x.href.split('#')[0];if(h===href){t=x.title;break;}}
-    if(!t){for(let k=i;k>=0&&!t;k--)for(const x of meta.toc)if(x.href.split('#')[0]===spine[k].href){t=x.title;break;}}
+    // (i can be one past the last chapter: the Next pill's title is worked out even when it's hidden, as in a one-chapter text.)
+    if(!t){for(let k=Math.min(i,spine.length-1);k>=0&&!t;k--)for(const x of meta.toc)if(x.href.split('#')[0]===spine[k].href){t=x.title;break;}}
     return t||`Chapter ${i+1}`;
   }
   /** Page width for vertical paged mode: the widest multiple of the line pitch that fits. */
@@ -362,6 +403,113 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     frame.classList.add('ready');state.loading=false;
     updateStatus();updateBookmarkIcon();
     savePosition(true);
+    hanjaButton();
+    if(settings.hanja)hanjaChapter().catch(e=>console.error('hanja',e));
+  }
+
+  /** A text node's own text, in hangul when it was swapped for hanja. */
+  function hangulOf(node){
+    const v=node.nodeValue,o=hj.orig.get(node);
+    if(o!=null&&o.length===v.length)return o;
+    if(!hj.runs.size||!/\p{Script=Han}/u.test(v))return v;
+    // A piece split off a swapped node (a new highlight): read its hanja back through the swaps made so far.
+    return v.replace(/\p{Script=Han}+/gu,r=>hj.runs.get(r)||Array.from(r).map(c=>hj.chars.get(c)||c).join(''));
+  }
+  /** A range's text with the hangul (furigana-style rt/rp left out). */
+  function hangulRange(range){
+    const root=range.commonAncestorContainer;
+    if(root.nodeType===3)return hangulOf(root).slice(range.startOffset,range.endOffset);
+    const w=root.ownerDocument.createTreeWalker(root,NodeFilter.SHOW_TEXT);let t,out='';
+    while((t=w.nextNode())){
+      if(!range.intersectsNode(t)||(t.parentElement&&t.parentElement.closest('rt,rp')))continue;
+      const v=hangulOf(t);
+      out+=v.slice(t===range.startContainer?range.startOffset:0,t===range.endContainer?range.endOffset:v.length);
+    }
+    return out;
+  }
+  function hangulSentence(range){
+    try{
+      const blockText=b=>{const r=b.ownerDocument.createRange();r.selectNodeContents(b);return hangulRange(r).replace(/[ \t\r\n\u3000]+/g,' ').trim();};
+      let block=range.startContainer.nodeType===3?range.startContainer.parentElement:range.startContainer;
+      while(block&&block.parentElement&&blockText(block).length<30)block=block.parentElement;
+      return sentenceIn(block?blockText(block):'',hangulRange(range).replace(/\s+/g,' ').trim());
+    }catch(e){return '';}
+  }
+  /** Swaps the chapter's Korean for mixed script: from the text on screen onwards, then what is above it (kept in place). */
+  async function hanjaChapter(){
+    const token=++hj.token,doc=state.doc;
+    if(!settings.hanja||!doc||!window.hanjaJoin)return;
+    const all=[];const w=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT);let t;
+    while((t=w.nextNode()))if(/[가-힣]/.test(t.nodeValue)&&!hj.orig.has(t)&&!(t.parentElement&&t.parentElement.closest('rt,rp,script,style')))all.push(t);
+    if(!all.length)return;
+    const a=currentAnchor(),at=a&&resolvePath(doc.body,a.path);
+    let k=at?all.indexOf(at):-1;
+    if(k<0&&at)k=all.findIndex(n=>at.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING);
+    if(k<0)k=0;
+    const order=all.slice(k).concat(all.slice(0,k)),aboveFrom=all.length-k;
+    const href=spine[state.chapter].href,saved=await hanjaSaved(href);
+    const live=()=>token===hj.token&&state.doc===doc;
+    if(!live())return;
+    const chapter=all.map(n=>n.nodeValue).join('\n');
+    try{
+      // The chapter's names first (they stay in hangul wherever they appear in it).
+      if(!saved.names){const names=(await api('hanja.names',{text:chapter})).names;saved.names=names;saved.dirty=true;if(!live())return;}
+      hj.cache=saved.parts;hj.names=saved.names;
+      for(let i=0;i<order.length;){
+        const batch=[];let size=0;
+        while(i<order.length&&batch.length<60&&size<4000){batch.push(order[i]);size+=order[i].nodeValue.length;i++;}
+        const todo=[...new Set(batch.map(n=>n.nodeValue).filter(v=>!saved.parts.has(v)))];
+        if(todo.length){
+          const r=await api('hanja.texts',{texts:todo});
+          todo.forEach((v,j)=>saved.parts.set(v,r.results[j]));saved.dirty=true;
+          if(!live())return;
+        }
+        const keep=i>aboveFrom?currentAnchor():null;
+        batch.forEach(hanjaNode);
+        if(keep)restoreAnchor(keep);
+      }
+      drawPageBreaks();
+      // On the Mac with Local model on (the Hanja tool's switch): the local model rereads each sentence's ambiguous
+      // words, from the screen onwards, and its picks replace the dictionary's (same length, so nothing moves). Words
+      // it has already picked (saved) aren't asked again.
+      if(!(window.hanjaModelOn&&hanjaModelOn()))return;
+      if(!saved.modelNames){
+        const found=(await api('hanja.llmNames',{text:chapter})).names;
+        saved.names=[...new Set([...saved.names,...found])];saved.modelNames=true;saved.dirty=true;
+        if(!live())return;
+        hj.names=saved.names;order.forEach(hanjaNode);
+      }
+      let last=Date.now();
+      for(const n of order){
+        const parts=saved.parts.get(hj.orig.has(n)?hj.orig.get(n):n.nodeValue);if(!parts)continue;
+        hanjaMark(parts,saved.names);
+        const asked=()=>parts.filter(p=>p.model!=null).length,before=asked();
+        try{await hanjaRefine(parts,{live});}
+        finally{if(asked()!==before)saved.dirty=true;}
+        if(!live())return;
+        hanjaNode(n);
+        if(Date.now()-last>15000){last=Date.now();await hanjaKeep(href,saved);}
+      }
+    }catch(e){
+      if(!hj.warned){hj.warned=true;toast('Hanja: '+(e.message||e),4000);}
+    }finally{
+      await hanjaKeep(href,saved);
+    }
+  }
+  /** Shows a text node in mixed script (again, after the local model changed a pick). */
+  function hanjaNode(n){
+    if(!n.isConnected)return;
+    const o=hj.orig.has(n)?hj.orig.get(n):n.nodeValue;
+    if(o.length!==n.nodeValue.length)return;// split by a new highlight since
+    const parts=hj.cache.get(o);if(!parts)return;
+    const {text,pairs}=hanjaJoin(parts,hj.names);
+    if(text===n.nodeValue||text.length!==o.length)return;
+    hj.orig.set(n,o);n.nodeValue=text;
+    for(const [h,k] of pairs){
+      hj.runs.set(h,k);
+      const hc=Array.from(h),kc=Array.from(k);
+      if(hc.length===kc.length)hc.forEach((c,x)=>{if(!hj.chars.has(c))hj.chars.set(c,kc[x]);});
+    }
   }
 
   /** Optional separators every screenful in scroll mode, like page edges in a printed book. */
@@ -484,9 +632,11 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     const s=scroller();
     doc.addEventListener('scroll',()=>{updateStatus();savePosition();if(state.paged&&state.vertical)updateMask();},{passive:true});
     doc.addEventListener('selectionchange',()=>{
-      const sel=doc.getSelection();const text=sel?plainSelection(sel):'';
+      const sel=doc.getSelection();
+      const hangul=settings.hanja&&sel&&sel.rangeCount;// mixed script on screen: the selection is read as the book's hangul
+      const text=!sel?'':hangul?hangulRange(sel.getRangeAt(0)).replace(/\s+/g,' ').trim():plainSelection(sel);
       if(!text){if(selection.doc===doc)hideSelbar();return;}
-      selection={text,doc,opts:{reader:true,source:()=>({key:'',dictName:'',info:null})},context:sentenceAround(sel),range:sel.getRangeAt(0).cloneRange()};
+      selection={text,doc,opts:{reader:true,source:()=>({key:'',dictName:'',info:null})},context:hangul?hangulSentence(sel.getRangeAt(0)):sentenceAround(sel),range:sel.getRangeAt(0).cloneRange()};
       showSelbar();
     });
     let touch=null,glide=0;
@@ -528,8 +678,10 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
       // Infinite scroll: pulling past the end of a chapter continues into the next one.
       if(!state.paged&&dt<1200){
         const pull=state.vertical?dx:-dy;
-        if(touch.frac>=0.995&&fraction()>=0.995&&pull>90)nextChapter();
-        else if(touch.frac<=0.005&&fraction()<=0.005&&pull<-90)prevChapter(true);
+        // A chapter that fits on one screen (title page, contents) is at its start and its end at once.
+        const s=scroller(),fits=(state.vertical?s.scrollWidth-s.clientWidth:s.scrollHeight-s.clientHeight)<=2;
+        if((fits||touch.frac>=0.995&&fraction()>=0.995)&&pull>90)nextChapter();
+        else if((fits||touch.frac<=0.005&&fraction()<=0.005)&&pull<-90)prevChapter(true);
       }
     },{passive:true});
     doc.addEventListener('click',e=>{
@@ -612,7 +764,7 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     const inRuby=(n)=>n.parentElement&&n.parentElement.closest('rt,rp');
     // A tap on printed furigana looks up the word it annotates.
     if(inRuby(node)){const ruby=node.parentElement.closest('ruby');const base=ruby&&firstText(ruby);if(!base||inRuby(base))return false;node=base;off=0;}
-    const text=node.nodeValue;
+    const text=hangulOf(node);// in a mixed-script page, the hangul the hanja stand for (same length)
     // caretRangeFromPoint gives the gap nearest the tap; use the character under the finger.
     if(off>=text.length)off=text.length-1;
     if(off<0)return false;
@@ -628,7 +780,7 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     let chunk=text.slice(off);const walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT);walker.currentNode=node;
     // Latin text reads further (a German verb's particle ends its clause: "stehe um sieben Uhr auf").
     const reach=/[A-Za-zÀ-ÿ]/.test(ch)?120:30;
-    let t;while(chunk.length<reach&&(t=walker.nextNode()))if(!inRuby(t))chunk+=t.nodeValue;
+    let t;while(chunk.length<reach&&(t=walker.nextNode()))if(!inRuby(t))chunk+=hangulOf(t);
     chunk=chunk.slice(0,reach);
     handle(async()=>{
       const res=await api('lookup',{text:chunk});
@@ -655,6 +807,7 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     }catch(e){}
   }
   function contextFor(range){
+    if(settings.hanja)return hangulSentence(range);
     try{const sel=range.startContainer.ownerDocument.getSelection();const saved=sel.rangeCount?sel.getRangeAt(0):null;sel.removeAllRanges();sel.addRange(range);const c=sentenceAround(sel);sel.removeAllRanges();if(saved)sel.addRange(saved);return c;}catch(e){return '';}
   }
 
@@ -781,10 +934,12 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     render(which);
   }
   el.querySelector('[data-a="aa"]').onclick=handle(()=>displaySheet());
+  el.querySelector('[data-a="hanja"]').onclick=handle(()=>setHanja(!settings.hanja));
   function displaySheet(){
     const row=(label,control)=>`<div class="switch-row"><div><b>${label}</b></div>${control}</div>`;
     const seg=(key,opts)=>`<div class="seg" style="min-width:200px">${opts.map(([v,l])=>`<button data-k="${key}" data-v="${v}" class="${String(settings[key])===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
     const step=(key,label,unit)=>`<div class="stepper"><button data-step="${key}" data-d="-1">−</button><span data-show="${key}">${label}</span><button data-step="${key}" data-d="1">+</button></div>`;
+    const korean=isKorean();
     const s=openSheet(`<div class="sheet-body">
       ${row('Text size',step('fontSize',settings.fontSize+'px'))}
       ${row('Line spacing',step('lineHeight',settings.lineHeight.toFixed(1)))}
@@ -796,6 +951,9 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
       ${row('Page direction',seg('pageDir',[['auto','Auto'],['ltr','→ LTR'],['rtl','← RTL']]))}
       <div class="switch-row"><div><b>Page turn animation</b><small>Slide and tilt when turning pages</small></div><label class="toggle"><input type="checkbox" id="rd-anim" ${settings.pageAnim?'checked':''}><span></span></label></div>
       <div class="switch-row"><div><b>Page separators</b><small>In scroll mode, mark each screenful like a printed page</small></div><label class="toggle"><input type="checkbox" id="rd-breaks" ${settings.pageBreaks?'checked':''}><span></span></label></div>
+      ${korean?`<div class="switch-row"><div><b>Hanja (mixed script)</b><small>Sino-Korean words in hanja (國漢文), with the Hanja tool's 1-syllable setting. Lookups, selections and cards still use the Korean</small></div><label class="toggle"><input type="checkbox" id="rd-hanja" ${settings.hanja?'checked':''}><span></span></label></div>`:''}
+      ${korean&&document.documentElement.classList.contains('desktop')?`<div class="switch-row"><div><b>Hanja: local model</b><small>The translator's Gemma rereads each ambiguous word in its sentence and keeps names in hangul, in the background from the page on screen (about half a second a word). Same switch as in the Hanja tool</small></div><label class="toggle"><input type="checkbox" id="rd-hanja-llm" ${hanjaModelOn()?'checked':''}><span></span></label></div>`:''}
+      ${korean?`<div class="switch-row"><div><b>Redo the hanja</b><small>Conversions are saved with the book. Redo them after changing names or the local model, or when Kotoba's converter has improved</small></div><span style="display:flex;gap:6px"><button class="btn small" data-redo="chapter">This chapter</button><button class="btn small" data-redo="book">Whole book</button></span></div>`:''}
       ${window.KotobaHover?'':`<div class="switch-row"><div><b>Tap a word to look it up</b><small>Otherwise tap toggles the menu; you can always select text</small></div><label class="toggle"><input type="checkbox" id="rd-tap" ${settings.tapLookup?'checked':''}><span></span></label></div>`}
       <button class="btn small" id="rd-default" style="margin-top:10px">Use these settings for all books</button>
     </div>`,{title:'Display'});
@@ -820,6 +978,16 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     }));
     s.sheet.querySelector('#rd-anim').onchange=handle(e=>{settings.pageAnim=e.target.checked;return api('book.settings',{id,settings});});
     s.sheet.querySelector('#rd-breaks').onchange=handle(async e=>{settings.pageBreaks=e.target.checked;await api('book.settings',{id,settings});drawPageBreaks();});
+    const hanjaSetting=s.sheet.querySelector('#rd-hanja');
+    if(hanjaSetting)hanjaSetting.onchange=handle(e=>setHanja(e.target.checked));
+    s.sheet.querySelectorAll('[data-redo]').forEach(b=>b.onclick=handle(async()=>{closeSheet(s);await redoHanja(b.dataset.redo==='book');toast('Converting again',1500);}));
+    const modelSetting=s.sheet.querySelector('#rd-hanja-llm');
+    // Shared with the Hanja tool (hanja.opts); the chapter reloads so the dictionary's picks show at once and the model starts over.
+    if(modelSetting)modelSetting.onchange=handle(async e=>{
+      let o={};try{o=JSON.parse(localStorage.getItem('hanja.opts')||'{}');}catch(err){}
+      localStorage.setItem('hanja.opts',JSON.stringify({...o,llm:e.target.checked}));
+      if(settings.hanja){++hj.token;await loadChapter(state.chapter,{anchor:currentAnchor()});}
+    });
     const tapSetting=s.sheet.querySelector('#rd-tap');
     if(tapSetting)tapSetting.onchange=handle(e=>{settings.tapLookup=e.target.checked;return api('book.settings',{id,settings});});
     s.sheet.querySelector('#rd-default').onclick=()=>{try{localStorage.setItem('readerDefaults',JSON.stringify(settings));}catch(e){}toast('Saved as default');};
@@ -837,7 +1005,94 @@ html,body{-webkit-user-select:text!important;user-select:text!important}`;
     toast(`Text ${size}px`,900);
     await api('book.settings',{id,settings});
   }
-  window.__reader={state,settings,loadChapter,turn,applyStyle,currentAnchor,restoreAnchor,fraction,rtl,fontStep};
+  // ---------- find in the book (⌘F on the Mac) ----------
+  // Matches are counted over every chapter's own text (furigana left out); a mixed-script page is searched as its hangul,
+  // and a hanja query that the book doesn't have is looked for in the hanja shown on this page.
+  let finder=null;
+  const findable=n=>!(n.parentElement&&n.parentElement.closest('rt,rp,script,style'));
+  /** A document's text as one string, with where each text node starts in it. */
+  function flatText(doc,read){
+    const body=doc.body||doc.getElementsByTagName('body')[0];const nodes=[];let text='';
+    if(body){const w=doc.createTreeWalker(body,NodeFilter.SHOW_TEXT);let t;while((t=w.nextNode()))if(findable(t)){nodes.push([t,text.length]);text+=read(t);}}
+    return {text,nodes};
+  }
+  function positions(text,q){const out=[],low=text.toLowerCase();for(let i=low.indexOf(q);i>=0;i=low.indexOf(q,i+q.length))out.push(i);return out;}
+  const chapterTexts=[];
+  async function chapterText(i){
+    if(chapterTexts[i]==null){
+      const r=await fetch(`/book/${id}/${spine[i].href.split('/').map(encodeURIComponent).join('/')}`);
+      const source=await r.text();
+      let doc=new DOMParser().parseFromString(source,'application/xhtml+xml');
+      if(doc.getElementsByTagName('parsererror').length)doc=new DOMParser().parseFromString(source,'text/html');
+      chapterTexts[i]=flatText(doc,t=>t.nodeValue).text;
+    }
+    return chapterTexts[i];
+  }
+  function openFind(){
+    const picked=state.doc&&state.doc.getSelection()?plainSelection(state.doc.getSelection()):'';
+    if(finder){if(picked&&picked.length<100){finder.input.value=picked;finder.search();}finder.input.focus();finder.input.select();return;}
+    const bar=document.createElement('div');bar.className='rd-find';
+    bar.innerHTML=`<input class="input" type="search" placeholder="Find in this book" aria-label="Find in this book"><span class="rd-find-count"></span><button class="icon-btn" data-d="-1" aria-label="Previous match">${icon('prev')}</button><button class="icon-btn" data-d="1" aria-label="Next match">${icon('next')}</button><button class="icon-btn" data-x aria-label="Close">${icon('close')}</button>`;
+    el.appendChild(bar);
+    const input=bar.querySelector('input'),count=bar.querySelector('.rd-find-count');
+    let hits=[],at=-1,query='',onPage=false,token=0,marks=[];
+    const unmark=()=>{if(!marks.length)return;marks.forEach(m=>m.remove());marks=[];if(state.doc)repaintDoc(state.doc);};
+    async function show(k){
+      if(!hits.length)return;
+      at=(k+hits.length)%hits.length;const mine=token,hit=hits[at];
+      count.textContent=`${at+1} / ${hits.length}`;
+      unmark();
+      if(hit.chapter!==state.chapter)await loadChapter(hit.chapter,{fraction:0});
+      if(mine!==token)return;
+      const doc=state.doc,flat=flatText(doc,onPage?(t=>t.nodeValue):hangulOf),found=positions(flat.text,query);
+      if(!found.length)return;
+      const start=found[Math.min(hit.n,found.length-1)];
+      const locate=(off,end)=>{for(let i=flat.nodes.length-1;i>=0;i--){const [n,s]=flat.nodes[i];if(end?s<off:s<=off)return [n,Math.min(off-s,n.nodeValue.length)];}return [flat.nodes[0][0],0];};
+      const range=doc.createRange();range.setStart(...locate(start,false));range.setEnd(...locate(start+query.length,true));
+      scrollToRange(range);
+      marks=markRange(doc,range);
+      savePosition();updateStatus();
+      input.focus({preventScroll:true});
+    }
+    async function search(){
+      const mine=++token;query=input.value.toLowerCase();hits=[];at=-1;onPage=false;unmark();
+      if(!query.trim()){count.textContent='';return;}
+      count.textContent='…';
+      for(let i=0;i<spine.length;i++){
+        const text=await chapterText(i);
+        if(mine!==token)return;
+        positions(text,query).forEach((_,n)=>hits.push({chapter:i,n}));
+      }
+      if(!hits.length&&settings.hanja&&/\p{Script=Han}/u.test(query)&&state.doc){
+        onPage=true;positions(flatText(state.doc,t=>t.nodeValue).text,query).forEach((_,n)=>hits.push({chapter:state.chapter,n}));
+      }
+      if(!hits.length){count.textContent='No matches';return;}
+      // Start from the page on screen.
+      let first=hits.findIndex(h=>h.chapter>state.chapter);
+      const here=hits.findIndex(h=>h.chapter===state.chapter);
+      if(here>=0){
+        const a=currentAnchor(),node=a&&state.doc&&resolvePath(state.doc.body,a.path);
+        const flat=flatText(state.doc,onPage?(t=>t.nodeValue):hangulOf),entry=flat.nodes.find(([n])=>n===node);
+        const from=entry?entry[1]+a.offset:0,found=positions(flat.text,query);
+        const k=hits.findIndex(h=>h.chapter===state.chapter&&found[h.n]>=from);
+        if(k>=0)first=k;
+      }
+      await show(first<0?0:first);
+    }
+    const close=()=>{++token;unmark();bar.remove();finder=null;};
+    input.oninput=debounce(()=>handle(search)(),250);
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
+      else if(e.key==='Enter'){e.preventDefault();handle(()=>input.value.toLowerCase()!==query?search():show(at+(e.shiftKey?-1:1)))();}
+    };
+    bar.querySelectorAll('[data-d]').forEach(b=>b.onclick=handle(()=>show(at+ +b.dataset.d)));
+    bar.querySelector('[data-x]').onclick=close;
+    finder={input,search:()=>handle(search)(),step:d=>handle(()=>show(at+d))(),close};
+    if(picked&&picked.length<100){input.value=picked;finder.search();}
+    input.focus();input.select();
+  }
+  window.__reader={state,settings,loadChapter,turn,applyStyle,currentAnchor,restoreAnchor,fraction,rtl,fontStep,find:openFind,findStep:d=>finder?finder.step(d):openFind(),findClose:()=>finder?(finder.close(),true):false};
   // Open where the reader left off (or at the start).
   const first=saved&&saved.chapter<spine.length?saved.chapter:Math.max(0,spine.findIndex(s=>s.linear!==false));
   await loadChapter(first,saved?{anchor:saved.anchor,fraction:saved.fraction}:{fraction:0});

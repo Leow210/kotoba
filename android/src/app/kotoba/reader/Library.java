@@ -1885,12 +1885,18 @@ public class Library {
         preferCommon(out,rulesFrom,out.size());
         // 3. Stem + an ending the dictionary lists (간다며 = 가다 + -ㄴ다며; 먹는다며 = 먹다 + -는다며).
         int endingsFrom=out.size();
+        // A listed noun of two or more syllables + a particle (편지를) isn't read as a stem with a merged ㄴ/ㄹ/ㅁ/ㅂ/ㅆ
+        // + an ending (펴 + ㄴ + -지를); plain stem + ending splits are still tried.
+        boolean nounParticle=false;
+        for(String p:KO_PARTICLES)if(word.length()-p.length()>=2&&word.endsWith(p)&&koKey(word.substring(0,word.length()-p.length()))){nounParticle=true;break;}
+        // One-syllable nouns too, before the particles no merged ending looks like (손이 is 손 + 이, not 소 + ㄴ + 이).
+        for(String p:new String[]{"이","을","를","의","에"})if(word.length()==p.length()+1&&word.endsWith(p)&&koKey(word.substring(0,1))&&koRank(word.substring(0,1))<3000){nounParticle=true;break;}
         for(int k=word.length()-1;k>=1&&out.size()<6;k--){
             String left=word.substring(0,k),ending=word.substring(k);
             char last=left.charAt(left.length()-1);
             ArrayList<String[]> splits=new ArrayList<>();// {stem, ending}
             splits.add(new String[]{left,ending});
-            if(last>=0xAC00&&last<=0xD7A3){
+            if(last>=0xAC00&&last<=0xD7A3&&!nounParticle){
                 int jong=(last-0xAC00)%28;
                 String[] merged={null,null,null,null,"ㄴ",null,null,null,"ㄹ",null,null,null,null,null,null,null,"ㅁ","ㅂ",null,null,"ㅆ"};
                 if(jong<merged.length&&merged[jong]!=null){
@@ -1917,6 +1923,7 @@ public class Library {
                 // A conjugated stem before the ending: 갔다며 = 갔(가다, past) + -다며. When two verbs fit (걸었다고: 걷다 "walk"
                 // or 걸다 "bet"), both are kept, since only the context can tell; lookups offer the second as "or 걸다".
                 int found=0;
+                if(nounParticle)continue;// 편지를 is 편지 + 를, not 편다 (펴다) + -지를
                 for(Deinflect.Candidate c:Deinflect.korean(verb,w->{try{return koKey(w);}catch(Exception e){return false;}},this::koreanStems)){
                     JSONArray r2=koEntries(c.base);if(r2.length()==0)continue;
                     String ex=c.explain().replaceAll("\\s*·?\\s*plain$","");
@@ -2058,7 +2065,262 @@ public class Library {
             return list;
         });
     }
-    void dictionariesChanged(){verbCache.clear();mixedCache.clear();entryClasses.clear();dictGroups.clear();germanPresent=null;germanIdSet=null;germanKnownCache.clear();}
+    void dictionariesChanged(){verbCache.clear();mixedCache.clear();entryClasses.clear();dictGroups.clear();germanPresent=null;germanIdSet=null;germanKnownCache.clear();hanjaWords.clear();hanjaSenses.clear();learnerDicts.clear();}
+
+    // ---------- hanja: Korean in mixed script (國漢文) ----------
+    // Each word is analysed as in a lookup (사과를 = 사과 + 를, 공부했어요 = 공부하다), its homographs are read from the
+    // Korean Yomitan dictionaries' heads (Hanja.senses), and the hanja replace the syllables the surface shares with the
+    // dictionary word (沙果를, 工夫했어요). KRDICT's ⭐ decide between homographs (사과: 沙果 ⭐⭐⭐ before 謝過 ⭐⭐), so a
+    // common native word keeps its hangul (수 "way" before 手, 數); without KRDICT, STDICT's native homograph wins.
+    final Map<String,JSONArray> hanjaWords=new java.util.concurrent.ConcurrentHashMap<>();
+    static final Pattern HANGUL_RUN=Pattern.compile("[\\uAC00-\\uD7A3]+");
+
+    /** What follows a number: counters in hanja (3분의 1 → 3分의 1, 2개월 → 2個月), longest first. */
+    static final String[][] HANJA_COUNTERS={{"개월","個月"},{"년대","年代"},{"시간","時間"},{"번째","番째"},{"분","分"},{"년","年"},{"월","月"},{"일","日"},
+        {"시","時"},{"초","秒"},{"세","歲"},{"번","番"},{"개","個"},{"명","名"},{"층","層"},{"권","卷"},{"호","號"},{"회","回"}};
+    /** Particles that may follow a number or a counter and stay hangul (1이 is "1 + subject", not 二). */
+    static final java.util.Set<String> AFTER_NUMBER=java.util.Set.of("","이","가","은","는","을","를","의","에","도","만","와","과","로","으로","나","이나","에는","에도","에서","부터","까지","마다","쯤","째","간","이다","였다","이었다");
+
+    /** A hangul run written against a number: its counter in hanja, or just the particle. null = an ordinary word. */
+    static JSONArray hanjaAfterNumber(String run) throws Exception {
+        for(String[] c:HANJA_COUNTERS){
+            if(!run.startsWith(c[0])||!AFTER_NUMBER.contains(run.substring(c[0].length())))continue;
+            String h=c[1]+run.substring(c[0].length());
+            return new JSONArray().put(new JSONObject().put("t",run).put("base",c[0]).put("suffix",true).put("pick",0).put("sure",true)
+                .put("options",new JSONArray().put(new JSONObject().put("h",h).put("hanja",c[1]).put("gloss","counter after a number").put("stars",0).put("n",c[1].replace("째","").length()))));
+        }
+        return AFTER_NUMBER.contains(run)?new JSONArray().put(new JSONObject().put("t",run)):null;
+    }
+
+    // Names stay in hangul (박성훈 is a character, not 剝 + 姓訓). They are found over the whole text, so a full name
+    // seen once also covers 성훈이야 elsewhere. By rule here; the Mac's local model adds the ones rules can't see (민수).
+    static final String SURNAMES="김이박최정강조윤장임한오서신권황안송류홍전고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변추도소석선설마길연표명기반왕옥맹모탁";
+    static final String[] NAME_TAILS={"이었어","이었다","이에요","이라고","이한테","이에게","이야","이는","이가","이를","이도","이의","이랑","예요","라고","한테","에게","입니다","였어","였다",
+        "야","아","은","는","이","가","을","를","의","씨","도","와","과","랑",""};
+    final Map<String,String[]> nameWords=new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The names in a text: full names (a surname + two syllables that no dictionary word explains) with their given names,
+     *  two-syllable words before 씨, and ones that take the -이 only names take (지훈이는). */
+    public java.util.Set<String> hanjaNames(String text) throws Exception {
+        java.util.Set<String> names=new java.util.LinkedHashSet<>();
+        Matcher m=HANGUL_RUN.matcher(text);
+        while(m.find()){
+            String run=m.group();
+            if(run.length()<2||run.length()>8)continue;
+            String[] found=nameWords.get(run);
+            if(found==null){
+                found=namesIn(run);
+                if(nameWords.size()>20000)nameWords.clear();
+                nameWords.put(run,found);
+            }
+            java.util.Collections.addAll(names,found);
+            if(text.startsWith(" 씨",m.end())&&(run.length()==2||run.length()==3)&&koRank(run)>5000)names.add(run);
+        }
+        return names;
+    }
+    String[] namesIn(String run) throws Exception {
+        for(String tail:NAME_TAILS){
+            if(!run.endsWith(tail))continue;
+            String core=run.substring(0,run.length()-tail.length());
+            // Surname + given name: not a headword, and no reading beyond cutting the surname off.
+            if(core.length()==3&&SURNAMES.indexOf(core.charAt(0))>=0&&!koKey(core)&&!koKey(run)){
+                // At most a cut into two words, neither a two-syllable word KRDICT rates (서랍장 is 서랍 + 장; 박성 + 훈 isn't one).
+                JSONArray an=koreanAnalyses(core);
+                boolean unexplained=an.length()==0;
+                if(!unexplained&&an.getJSONObject(0).optBoolean("split")){
+                    unexplained=true;
+                    for(int i=0;i<an.length();i++){String part=an.getJSONObject(i).getString("base");if(part.length()==2&&hanjaImportance(part)>=1)unexplained=false;}
+                }
+                if(unexplained)return new String[]{core,core.substring(1)};
+            }
+            // 지훈이는, 성훈이가: an extra 이 after a final consonant is what Korean gives names.
+            if(tail.length()>1&&tail.startsWith("이")&&!tail.equals("이야")&&!tail.startsWith("이에")&&!tail.startsWith("이었")&&!tail.equals("이라고")
+                    &&core.length()==2&&(core.charAt(1)-0xAC00)%28!=0&&!koKey(core+"이")&&koRank(core)>5000)
+                return new String[]{core};
+        }
+        return new String[0];
+    }
+
+    /** {parts:[{t} | {t,base,options:[{h,hanja,gloss,stars,n}],pick,sure}]}: the text cut into words and the rest. */
+    public JSONObject hanjaText(String text) throws Exception {
+        JSONArray parts=new JSONArray();
+        Matcher m=HANGUL_RUN.matcher(text);
+        int last=0;
+        while(m.find()){
+            if(m.start()>last)parts.put(new JSONObject().put("t",text.substring(last,m.start())));
+            // 제 before a number is the ordinal prefix 第 (제1장 → 第1章), which the dictionaries list only as an affix.
+            if(m.group().equals("제")&&m.end()<text.length()&&Character.isDigit(text.charAt(m.end()))){
+                parts.put(new JSONObject().put("t","제").put("base","제").put("suffix",true).put("pick",0).put("sure",true)
+                    .put("options",new JSONArray().put(new JSONObject().put("h","第").put("hanja","第").put("gloss","ordinal (第一)").put("stars",0).put("n",1))));
+                last=m.end();continue;
+            }
+            JSONArray pieces=m.start()>0&&Character.isDigit(text.charAt(m.start()-1))?hanjaAfterNumber(m.group()):null;
+            if(pieces==null)pieces=hanjaWord(m.group());
+            for(int i=0;i<pieces.length();i++)parts.put(pieces.get(i));
+            last=m.end();
+        }
+        if(last<text.length())parts.put(new JSONObject().put("t",text.substring(last)));
+        return new JSONObject().put("parts",parts);
+    }
+
+    /** One word (어절): one piece, or two for a compound the dictionaries don't list whole (시내버스정류장). */
+    JSONArray hanjaWord(String word) throws Exception {
+        JSONArray cached=hanjaWords.get(word);
+        if(cached!=null)return cached;
+        JSONArray out=new JSONArray();
+        JSONArray an=koreanAnalyses(word);
+        if(an.length()==0){
+            // No reading of the whole word (보라색이었고: the copula's 이었고 isn't in the rules): the longest start that is
+            // a dictionary word of two or more syllables takes the hanja, as a lookup would find it; the rest stays.
+            // Only the longest such word counts: a native one (바닷가였고) stops there.
+            JSONObject piece=null;
+            for(int k=word.length()-1;k>=2;k--){
+                String head=word.substring(0,k);
+                if(!koKey(head))continue;
+                JSONObject p=hanjaPiece(word,head,false);
+                if(p.has("options"))piece=p.put("sure",false);
+                break;
+            }
+            out.put(piece!=null?piece:new JSONObject().put("t",word));
+        }
+        else{
+            JSONObject a=an.getJSONObject(0);
+            String base=a.getString("base");
+            if(a.optBoolean("split")&&an.length()>1&&word.startsWith(base)&&word.length()>base.length()){
+                // A one-syllable part is usually a particle or ending the split cut off (어디서 = 어디 + 서, not 西).
+                // A one-syllable rest after a Sino-Korean word is a suffix, read from the dictionaries' affix entries
+                // (상승률 = 上昇 + -률 〔率〕).
+                String rest=word.substring(base.length()),restBase=an.getJSONObject(1).getString("base");
+                JSONObject first=base.length()==1?new JSONObject().put("t",base):hanjaPiece(base,base,false);
+                out.put(first);
+                boolean afterHanja=first.has("options")&&first.getJSONArray("options").getJSONObject(first.getInt("pick")).getInt("n")>0;
+                out.put(restBase.length()==1?(afterHanja?hanjaPiece(rest,restBase,true):new JSONObject().put("t",rest)):hanjaPiece(rest,restBase,false));
+            }else{
+                // The lookup's order serves the popup; here the analysis whose word matters most to KRDICT wins (안전을 is
+                // 안전 ⭐⭐⭐ + 을, not 안 + 전다; 위해 is 위하다 ⭐⭐⭐, not the noun 危害), ties keeping the lookup's order.
+                int best=-2;
+                for(int i=0;i<an.length();i++){
+                    JSONObject x=an.getJSONObject(i);
+                    if(x.optBoolean("split"))break;
+                    // Only readings whose word starts the text compete (교환학생이에요: not 이에 + 요, which KRDICT rates higher).
+                    if(i>0&&x.getString("base").charAt(0)!=word.charAt(0))continue;
+                    int s=hanjaImportance(x.getString("base"));
+                    if(s>best){best=s;base=x.getString("base");}
+                }
+                out.put(hanjaPiece(word,base,false));
+            }
+        }
+        if(hanjaWords.size()>20000)hanjaWords.clear();
+        hanjaWords.put(word,out);
+        return out;
+    }
+
+    /** KRDICT's most ⭐ for any homograph of the word: 0 when it is listed without stars, -1 when KRDICT lacks it. */
+    int hanjaImportance(String base) throws Exception {
+        List<Hanja.Sense> learner=hanjaHomographs(base).get(0);
+        return learner==null?-1:learner.stream().mapToInt(x->x.stars).max().orElse(0);
+    }
+
+    final Map<String,List<List<Hanja.Sense>>> hanjaSenses=new java.util.concurrent.ConcurrentHashMap<>();
+    /** [KRDICT's homographs (null without it), then each other Korean Yomitan dictionary's], in dictionary order. */
+    List<List<Hanja.Sense>> hanjaHomographs(String base) throws Exception {return hanjaHomographs(base,base);}
+    /** head: the form the dictionary heads show, -률 for the suffix 률. */
+    List<List<Hanja.Sense>> hanjaHomographs(String base,String head) throws Exception {
+        List<List<Hanja.Sense>> cached=hanjaSenses.get(head);
+        if(cached!=null)return cached;
+        java.util.Set<Long> korean=new java.util.HashSet<>();
+        JSONArray ids=Store.rows(db,"SELECT id FROM dicts WHERE enabled=1 AND format='yomitan' AND grp LIKE 'Korean%'");
+        for(int i=0;i<ids.length();i++)korean.add(ids.getJSONObject(i).getLong("id"));
+        List<Hanja.Sense> learner=null;
+        List<List<Hanja.Sense>> out=new ArrayList<>();out.add(null);
+        JSONArray rows=exact(base,null,false);
+        java.util.Set<Long> recs=new java.util.HashSet<>();
+        for(int i=0;i<rows.length();i++){
+            JSONObject r=rows.getJSONObject(i);
+            if(!korean.contains(r.getLong("dict"))||!recs.add(r.getLong("rec")))continue;
+            List<Hanja.Sense> s=Hanja.senses(recordHtml(r.getLong("rec")),head);
+            if(s.isEmpty())continue;
+            // KRDICT is the dictionary whose homographs carry ⭐ (one starred page is enough to tell).
+            if(learner==null&&isLearnerDict(r.getLong("dict"))){learner=s;out.set(0,s);}else out.add(s);
+        }
+        if(hanjaSenses.size()>20000)hanjaSenses.clear();
+        hanjaSenses.put(head,out);
+        return out;
+    }
+    final Map<Long,Boolean> learnerDicts=new java.util.concurrent.ConcurrentHashMap<>();
+    /** A Korean dictionary that rates its words with ⭐ (KRDICT): looked up once on a common word, 사람. */
+    boolean isLearnerDict(long dict) throws Exception {
+        Boolean known=learnerDicts.get(dict);
+        if(known!=null)return known;
+        boolean starred=false;
+        JSONArray k=Store.rows(db,"SELECT rec FROM keys WHERE norm=? AND dict=? LIMIT 1",HtmlText.normalize("사람"),Long.toString(dict));
+        if(k.length()>0)starred=recordHtml(k.getJSONObject(0).getLong("rec")).contains("⭐");
+        learnerDicts.put(dict,starred);
+        return starred;
+    }
+
+    /** Words the dictionaries spell with hanja that mixed script still writes in hangul (그녀, not 그女). */
+    static final java.util.Set<String> HANJA_KEEP=java.util.Set.of("그녀");
+    static final Pattern HANJA_STEM=Pattern.compile("(.+?)(하다|되다|시키다|스럽다|롭다|히|적)");
+
+    JSONObject hanjaPiece(String surface,String base,boolean suffix) throws Exception {
+        JSONObject piece=new JSONObject().put("t",surface).put("base",base);
+        if(HANJA_KEEP.contains(base))return piece;
+        List<List<Hanja.Sense>> all=hanjaHomographs(base,suffix?"-"+base:base);
+        List<Hanja.Sense> learner=all.get(0);
+        List<List<Hanja.Sense>> others=new ArrayList<>(all.subList(1,all.size()));
+        List<Hanja.Sense> order=new ArrayList<>();
+        int pick=0;boolean sure,ranked=learner!=null;
+        // A -하다/-되다/-히 word goes by its noun's ⭐ where its own don't decide (확대하다: 확대 ⭐⭐ 擴大 before 廓大).
+        Map<String,Integer> nounStars=new HashMap<>();
+        Matcher stem=HANJA_STEM.matcher(base);
+        if(!suffix&&stem.matches()){
+            List<Hanja.Sense> nounSenses=hanjaHomographs(stem.group(1)).get(0);
+            if(nounSenses!=null)for(Hanja.Sense x:nounSenses)if(!x.nativeWord())nounStars.merge(x.hanja.get(0),x.stars,Math::max);
+        }
+        java.util.function.ToIntFunction<Hanja.Sense> nounScore=x->x.nativeWord()?0:nounStars.getOrDefault(x.hanja.get(0).replaceAll("[^\\p{IsHan}]",""),0);
+        if(learner!=null){
+            order.addAll(learner);
+            order.sort((x,y)->x.stars!=y.stars?Integer.compare(y.stars,x.stars):Integer.compare(nounScore.applyAsInt(y),nounScore.applyAsInt(x)));// stable
+            sure=order.size()==1||order.get(0).stars>order.get(1).stars;
+            // KRDICT gives some words no hanja (동생) where STDICT's only homograph has one (同生): that is the same word.
+            // (The fuller dictionary lists its main homograph first; when that one has hanja, KRDICT's is the same word.)
+            if(order.get(0).nativeWord())for(List<Hanja.Sense> o:others){
+                if(o.isEmpty())continue;
+                if(!o.get(0).nativeWord()){order.add(0,o.get(0));sure=false;}
+                break;
+            }
+        }else if(!others.isEmpty()){
+            order.addAll(others.remove(0));
+            sure=false;
+            if(!nounStars.isEmpty()){order.sort((x,y)->Integer.compare(nounScore.applyAsInt(y),nounScore.applyAsInt(x)));ranked=true;}
+        }else return piece;
+        for(List<Hanja.Sense> o:others)order.addAll(o);
+        // One option per distinct result; the first native homograph stands for keeping the hangul.
+        JSONArray options=new JSONArray();
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(Hanja.Sense s:order){
+            String h=surface,shown="";int n=0;
+            if(!s.nativeWord()){
+                String[] map=null;
+                for(String sp:s.hanja){map=Hanja.align(base,sp);if(map!=null){shown=String.join("/",s.hanja);break;}}
+                if(map==null)continue;
+                h=Hanja.apply(surface,base,map);n=Hanja.hanCount(map,surface,base);
+                if(n==0)continue;
+            }
+            if(!seen.add(h))continue;
+            options.put(new JSONObject().put("h",h).put("hanja",shown).put("gloss",s.gloss).put("stars",s.stars).put("n",n));
+        }
+        if(options.length()==0||options.length()==1&&options.getJSONObject(0).getInt("n")==0)return piece;
+        // Without KRDICT's stars, a native homograph (STDICT lists 수 "male" first) keeps the hangul.
+        if(!ranked)for(int i=0;i<options.length();i++)if(options.getJSONObject(i).getInt("n")==0){pick=i;break;}
+        // A one-syllable word is a guess whatever the stars say (할 수 있다: the bound noun 수, not 數 ⭐⭐⭐); a suffix
+        // after a Sino-Korean word isn't (率 in 上昇率), so the 1-syllable setting leaves it converted.
+        if(!suffix&&(base.length()==1||surface.length()==1))sure=false;
+        if(options.length()==1)sure=true;
+        if(suffix)piece.put("suffix",true);
+        return piece.put("options",options).put("pick",pick).put("sure",sure);
+    }
 
     // ---------- Russian ----------
     // A Russian word is looked up whole (never a piece of it: рисую is not рис). Its dictionary form comes from, in turn:

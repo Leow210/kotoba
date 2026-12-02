@@ -97,6 +97,13 @@ public class Routes {
             case "forms":return library.forms(d.getString("q"));
             case "audio":return library.audioFor(d.getString("key"),d.optString("reading",""),d.optLong("dict",0));
             case "exact":return library.exact(d.getString("key"),null);
+            case "hanja.text":return library.hanjaText(d.getString("text")).put("names",new JSONArray(library.hanjaNames(d.getString("text"))));
+            case "hanja.names":return new JSONObject().put("names",new JSONArray(library.hanjaNames(d.getString("text"))));
+            case "hanja.texts":{// a book chapter's text nodes, a batch at a time
+                JSONArray texts=d.getJSONArray("texts"),out=new JSONArray();
+                for(int i=0;i<texts.length();i++)out.put(library.hanjaText(texts.getString(i)).getJSONArray("parts"));
+                return new JSONObject().put("results",out);
+            }
             case "freq":return library.frequencies(d.getString("key"),d.optString("reading",""));
             case "freq.list":return library.freqList(d.getLong("dict"),d.optLong("from",0),d.optInt("offset",0),d.optInt("limit",150));
             case "lookup":{
@@ -141,6 +148,9 @@ public class Routes {
             case "book.open":return books.open(d.getLong("id"));
             case "book.position":books.savePosition(d.getLong("id"),d.getString("position"),d.optDouble("progress",0));return null;
             case "book.settings":books.saveSettings(d.getLong("id"),d.getJSONObject("settings"));return null;
+            case "book.hanja":return new JSONObject().put("data",books.hanja(d.getLong("id"),d.getString("chapter")));
+            case "book.hanja.save":books.saveHanja(d.getLong("id"),d.getString("chapter"),d.getString("data"));return null;
+            case "book.hanja.clear":books.clearHanja(d.getLong("id"),d.optString("chapter",""));return null;
             case "book.rename":books.rename(d.getLong("id"),d.getString("title"));return null;
             case "book.delete":books.delete(d.getLong("id"));return null;
             case "book.added":return new JSONObject().put("text",books.added(d.getLong("id")));
