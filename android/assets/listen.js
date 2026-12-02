@@ -247,7 +247,7 @@
   function openPlayer(set,queue,start,label){
     const el=document.createElement('div');el.className='ls-page ls-player';
     el.innerHTML=`<div class="bar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('back')}</button><div class="title"><b>${esc(label)}</b><small data-f="pos"></small></div>
-        <button class="icon-btn" data-a="card" aria-label="Keep the whole line as a sentence card" title="Keep the whole line as a sentence card">${icon('star')}</button></div>
+        <button class="icon-btn" data-a="card" aria-label="Keep the whole line as a sentence card" title="Keep the whole line as a sentence card">${icon('star')}</button>${askHere()?`<button class="icon-btn" data-a="ask" aria-label="Ask about this line" title="Ask about this line">${icon('ask')}</button>`:''}</div>
       <div class="ls-stage">
         <div class="ls-who" data-f="who"></div>
         <div class="ls-text" data-f="text"></div>
@@ -467,6 +467,12 @@
         clips:[{dict:0,path:`${set.id}/${it.audio}`,url:url(set.id,it.audio),dictionary:`${g.name} · ${it.title}`,label:g.nameEn||g.name}]});
     });
     el.querySelector('[data-a="card"]').onclick=addCard;
+    const askButton=el.querySelector('[data-a="ask"]');
+    if(askButton)askButton.onclick=handle(()=>{
+      const {g,it}=queue[i],wasPlaying=playing;
+      if(wasPlaying)pause();
+      window.__askAbout({text:it.text,kind:'sentence',translation:it.translation||'',lang:lookupLang(set.lang),source:`${set.title} · ${g.name} · ${it.title}`,onClose:()=>{if(wasPlaying&&!closed)resume();}});
+    });
     // Keys on the Mac: space plays/pauses, ← → move between lines, R hears it again.
     const onKey=e=>{
       if(!el.isConnected){removeEventListener('keydown',onKey);return;}

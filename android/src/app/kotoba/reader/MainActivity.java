@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     Scans scans;
     PermissionRequest pendingCamera;
     final ExecutorService pool=Executors.newFixedThreadPool(3);
+    final ExecutorService askPool=Executors.newSingleThreadExecutor();
+    Ask ask;
     // Text recognition gets its own low-priority thread: a page being read never holds up taps, sheets or other requests.
     final ExecutorService ocrPool=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"ocr");t.setPriority(Thread.MIN_PRIORITY);return t;});
     Routes routes;
@@ -126,6 +128,7 @@ public class MainActivity extends Activity {
         wordlists=new WordLists(store.db);
         extras=new Extras(library,new File(getExternalFilesDir(null),"extras"));
         sync=new Sync(store);
+        ask=new Ask(store,null,getFilesDir());
         routes=new Routes(library,store,wordlists,extras,new Routes.Host(){
             @Override public void event(String type,Object data){MainActivity.this.event(type,data);}
             @Override public void keepAwake(boolean on){runOnUiThread(()->{if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);});}
@@ -235,7 +238,8 @@ public class MainActivity extends Activity {
 
     public class Bridge {
         @JavascriptInterface public void call(int id,String route,String body){
-            (route.startsWith("ocr.")?ocrPool:pool).execute(()->{
+            // A question to Claude can take a while: it has its own thread, so lookups never wait for it.
+            (route.startsWith("ocr.")?ocrPool:route.equals("ask")||route.equals("ask.share")?askPool:pool).execute(()->{
                 String reply;
                 try{
                     Object result=route(route,body==null||body.isEmpty()?new JSONObject():new JSONObject(body));
@@ -413,6 +417,12 @@ public class MainActivity extends Activity {
             case "sync.status":return syncStatus();
             case "sync.now":return syncNow();
             case "sync.wake":return syncWake();
+            // Ask (Claude): the key is kept here, or shared from another device through the sync folder.
+            case "ask.config":askShared();return ask.config();
+            case "ask.set":return ask.set(d,syncDir());
+            case "ask.share":ask.unlock(d.getString("passphrase"),syncDir());return ask.config();
+            case "ask.unshare":ask.unshare(syncDir());return ask.config();
+            case "ask":askShared();return ask.ask(d);
             case "library.scan":return scan(Uri.parse(d.getString("tree")));
             case "library.relink":return relink(d.getString("tree"));
             case "library.scanLocal":{
@@ -481,10 +491,20 @@ public class MainActivity extends Activity {
         };
     }
 
+    Sync.Folder syncDir() throws Exception {
+        String folder=store.setting("sync_folder","");
+        return folder.isEmpty()?null:syncFolder(Uri.parse(folder));
+    }
+    /** Picks up an Ask key shared by another device; a problem there never blocks asking or vocabulary sync. */
+    void askShared(){
+        try{Sync.Folder f=syncDir();if(f!=null)ask.syncShared(f);}catch(Exception e){android.util.Log.w("Kotoba","ask key sync",e);}
+    }
+
     synchronized JSONObject syncNow() throws Exception {
         String folder=store.setting("sync_folder","");
         if(folder.isEmpty())return new JSONObject().put("skipped",true);
         JSONObject r=sync.run(syncFolder(Uri.parse(folder)),android.os.Build.MODEL,library.syncDicts());
+        askShared();
         if(r.optBoolean("changed"))event("synced",r);
         return r.put("status",syncStatus());
     }

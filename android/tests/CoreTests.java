@@ -168,6 +168,31 @@ public class CoreTests {
             check(p.display.equals("1"),"pitch position");
         }
 
+        // Hanja: homograph heads in Yomitan Korean entries, alignment to the hangul word, mixed script.
+        {
+            String sense="<div class=\"yt-sense\"><span class=\"yt-tags\"><span class=\"yt-tag\">名詞</span><span class=\"yt-tag\">%s</span></span><div class=\"yt-gloss\"><span lang=\"ko\"><span style=\"font-weight:bold;\">%s</span><span style=\"font-size:0.7em;\">1</span>%s</span><div lang=\"ja\"><div><span>%s</span></div></div></div></div>";
+            String html="<div class=\"yt-entry\"><div class=\"yt-head\"><span class=\"yt-word\">사과</span></div>"
+                +String.format(sense,"⭐⭐⭐","사과","<span> 〔沙果/砂果〕</span>","りんご【林檎】。アップル")
+                +String.format(sense,"⭐⭐","사과","<span> 〔謝過〕</span>","しゃざい【謝罪】")
+                +String.format(sense,"","사과-하다","<span> 〔謝過하다〕</span>","あやまる")
+                +String.format(sense,"⭐","사과","","native")
+                +String.format(sense,"⭐","사과-","<span> 〔四〕</span>","prefix")+"</div>";
+            List<Hanja.Sense> s=Hanja.senses(html,"사과");
+            check(s.size()==3,"three 사과 homographs (the -하다 block is another word): "+s);
+            check(s.get(0).hanja.equals(List.of("沙果","砂果"))&&s.get(0).stars==3,"沙果/砂果 ⭐⭐⭐");
+            check(s.get(0).gloss.startsWith("りんご"),"gloss: "+s.get(0).gloss);
+            check(s.get(2).nativeWord(),"homograph without hanja is native");
+            List<Hanja.Sense> h=Hanja.senses("<div class=\"yt-sense\"><div class=\"yt-gloss\">【料理하다】\n料 - 되질할 료</div></div>","요리하다");
+            check(h.size()==1&&h.get(0).hanja.get(0).equals("料理하다"),"hanja dictionary 【】");
+            check(String.join("",Arrays.stream(Hanja.align("각자도생하다","各自圖生하다")).map(x->x==null?"_":x).toArray(String[]::new)).equals("各自圖生__"),"align 各自圖生하다");
+            check(Hanja.align("시내버스","市內bus")[1].equals("內")&&Hanja.align("시내버스","市內bus")[2]==null,"align 市內bus");
+            check(Hanja.align("가격","價")==null&&Hanja.align("가격하다","價格되다")==null,"misaligned spellings rejected");
+            check(Hanja.apply("공부했어요","공부하다",Hanja.align("공부하다","工夫하다")).equals("工夫했어요"),"工夫했어요");
+            check(Hanja.apply("사과를","사과",Hanja.align("사과","沙果")).equals("沙果를"),"沙果를");
+            check(Hanja.apply("정해","정하다",Hanja.align("정하다","定하다")).equals("定해"),"定해");
+            check(Hanja.hanCount(Hanja.align("정하다","定하다"),"정해","정하다")==1,"one hanja in 定해");
+        }
+
         // MDX files, EPUB books and Yomitan ZIPs given on the command line.
         for(String path:args){
             if(path.endsWith(".zip")){

@@ -469,6 +469,7 @@ async function renderSearchEmpty(){
     {id:'music',glyph:'♪',title:'Lyrics',sub:'for the song that’s playing',run:()=>window.openMusic&&openMusic()},
     {id:'listen',glyph:'聴',title:'Listening',sub:'hear, repeat, shadow',run:()=>window.openListening&&openListening()},
     {id:'thai',glyph:'ก',title:'Thai script',sub:'letters, vowels, tones',run:()=>window.openThaiScript&&openThaiScript()},
+    dicts.some(d=>d.enabled&&/^Korean/.test(d.grp||'')&&d.format==='yomitan')&&{id:'hanja',glyph:'韓',title:'Hanja',sub:'Korean in mixed script',run:()=>window.openHanja&&openHanja()},
     phone&&{id:'scan',glyph:'写',title:'Scan text',sub:'photo or screenshot',run:()=>window.openScan&&openScan()},
     phone&&window.Kotoba&&Kotoba.startScreenText&&{id:'screen',glyph:'文',title:'Screen text',sub:'over games and apps',run:()=>Kotoba.startScreenText()},
     dicts.some(d=>d.kind==='kanji'&&d.enabled)&&{id:'kanji',glyph:'漢',title:'Kanji grid',sub:'by radical and strokes',run:()=>openKanjiGrid()},
@@ -1384,14 +1385,16 @@ function sentenceAround(sel){
     const range=sel.getRangeAt(0);
     let block=range.startContainer.nodeType===3?range.startContainer.parentElement:range.startContainer;
     while(block&&block.parentElement&&textOf(block).length<30)block=block.parentElement;
-    const full=block?textOf(block):'';
-    const text=sel.toString().trim();
-    const i=full.indexOf(text);if(i<0)return '';
-    const before=full.slice(0,i),after=full.slice(i+text.length);
-    const start=Math.max(before.search(/[^。！？!?．.\n「」]*$/),0);
-    const endMatch=after.search(/[。！？!?．\n」]/);
-    return (before.slice(start)+text+(endMatch<0?after:after.slice(0,endMatch+1))).trim().slice(0,300);
+    return sentenceIn(block?textOf(block):'',sel.toString().trim());
   }catch(e){return '';}
+}
+/** The sentence of `full` that holds `text` (the book reader also passes a Korean page's hangul for its mixed script). */
+function sentenceIn(full,text){
+  const i=full.indexOf(text);if(i<0)return '';
+  const before=full.slice(0,i),after=full.slice(i+text.length);
+  const start=Math.max(before.search(/[^。！？!?．.\n「」]*$/),0);
+  const endMatch=after.search(/[。！？!?．\n」]/);
+  return (before.slice(start)+text+(endMatch<0?after:after.slice(0,endMatch+1))).trim().slice(0,300);
 }
 /** A sentence card: the sentence where you met a word (book, comic bubble, subtitle), with an image when there is one. */
 async function saveSentence({text,image='',note='',back='',clips=null}){
@@ -1502,7 +1505,8 @@ window.selectionAction=(action)=>handle(async()=>{
   if(action==='highlight'){if(!readerHooks.highlight())toast('Highlights work inside books');return;}
   if(action==='copy'){Kotoba.copy(text);toast('Copied');clearSelections();return;}
   if(action==='share'){Kotoba.share(text);return;}
-  if(action==='translate'){Kotoba.translate(text);clearSelections();return;}
+  // The Mac's translator also gets the selection's sentence, for its Ask button.
+  if(action==='translate'){if(window.__translateInApp)window.__translateInApp(text,'',sel.context||'');else Kotoba.translate(text);clearSelections();return;}
   if(action==='pleco'){Kotoba.plecoLookup(text);clearSelections();return;}
   if(action==='ask'){clearSelections();window.__askAbout({text,context:sel.context||'',source:readerSourceNote()});return;}
   if(action==='sentence'){clearSelections();await saveSentence({text:sel.context||text,note:readerSourceNote()});return;}
@@ -1618,7 +1622,9 @@ async function lookupSheet(text,sel,extra={}){
   await show(0);
 }
 
-/** "Ask" beside a lookup's other buttons (the Mac, where web/ask.js provides it). */
+/** Whether sentences get an Ask button among their own buttons: the phone (the Mac asks from a selection or lookup). */
+const askHere=()=>!!window.__askAbout&&!document.documentElement.classList.contains('desktop');
+/** "Ask" beside a lookup's other buttons (where ask.js provides it). */
 function askButton(after,o){
   if(!window.__askAbout)return;
   const b=document.createElement('button');b.className='btn wide';b.innerHTML=`${icon('ask')} Ask`;
@@ -2211,7 +2217,7 @@ async function renderLibrary(){
     </div>
     <div class="section-label">Sync with your other devices</div>
     <div class="settings" id="sync-box"><div class="switch-row"><div><b>Sync folder</b><small>Loading…</small></div></div></div>
-    <p class="hint" style="text-align:center;padding:10px 20px 30px">Kotoba 0.3 · works fully offline · nothing leaves your phone</p>`;
+    <p class="hint" style="text-align:center;padding:10px 20px 30px">Kotoba 0.3 · dictionaries work offline · only lyrics and Ask go online</p>`;
   renderImportProgress();
   if(status.importing&&!importState)$('import-progress').innerHTML='<div class="import-card"><b>Import in progress…</b></div>';
   $('lib-add').onclick=pickFolder;$('lib-import').onclick=pickFolder;$('lib-local').onclick=handle(()=>scanAndChoose('local'));

@@ -100,7 +100,7 @@ I18N.add([
 ["Auto language","언어 자동 감지","自动识别语言","自動辨識語言"],["Pause the video while a word is shown","단어가 표시되는 동안 영상 일시정지","显示词语时暂停视频","顯示詞語時暫停影片"],["Subtitle language","자막 언어","字幕语言","字幕語言"],["⏸ on lookup","⏸ 검색 시 정지","⏸ 查词时暂停","⏸ 查詞時暫停"],["🎙 Live subs","🎙 실시간 자막","🎙 实时字幕","🎙 即時字幕"],
 ["All documents","모든 문서","所有文档","所有文件"],["Apply","적용","应用","套用"],["Bigger text","글자 크게","放大文字","放大文字"],["Body text","본문","正文","內文"],["Check selection","선택 영역 검사","检查所选内容","檢查所選內容"],["Check the document","문서 검사","检查文档","檢查文件"],["Empty","비어 있음","空","空"],["Heading","제목","标题","標題"],["Ignore","무시","忽略","忽略"],["List","목록","列表","清單"],
 ["Looking…","찾는 중…","查找中…","尋找中…"],["Not in your thesaurus. Try the dictionary form or a simpler word.","유의어 사전에 없습니다. 사전형이나 더 쉬운 단어로 시도해 보세요.","你的同义词词典中没有。请尝试词典形或更简单的词。","你的同義詞辭典中沒有。請嘗試辭典形或更簡單的詞。"],["Nothing to check yet","아직 검사할 내용이 없습니다","还没有可检查的内容","還沒有可檢查的內容"],
-["Select a word in the text first","먼저 텍스트에서 단어를 선택하세요","请先在文中选择一个词","請先在文中選擇一個詞"],["Select a word in your text, or type one here.","텍스트에서 단어를 선택하거나 여기에 입력하세요.","请在文中选择一个词，或在此输入。","請在文中選擇一個詞，或在此輸入。"],["Select one word at a time for furigana","후리가나는 한 단어씩 선택하세요","注音请一次选择一个词","注音請一次選擇一個詞"],
+["Select a word in the text first","먼저 텍스트에서 단어를 선택하세요","请先在文中选择一个词","請先在文中選擇一個詞"],["Select a word in your text and press ⌘D, or type one here.","텍스트에서 단어를 선택하고 ⌘D를 누르거나 여기에 입력하세요.","请在文中选择一个词后按 ⌘D，或在此输入。","請在文中選擇一個詞後按 ⌘D，或在此輸入。"],["Select one word at a time for furigana","후리가나는 한 단어씩 선택하세요","注音请一次选择一个词","注音請一次選擇一個詞"],
 ["Select some text first","먼저 텍스트를 선택하세요","请先选择文字","請先選取文字"],["Show in Finder","Finder에서 보기","在访达中显示","在 Finder 中顯示"],["That text has changed","그 텍스트가 변경되었습니다","该文字已更改","該文字已變更"],["Use","사용","使用","使用"],["Write something","무언가 써 보세요","写点什么吧","寫點什麼吧"],["to put it in your text.","누르면 텍스트에 넣습니다.","即可放入文中。","即可放入文中。"],
 ["類語 of this","이 단어의 유의어","此词的近义词","此詞的近義詞"],["＋ New document","＋ 새 문서","＋ 新建文档","＋ 新增文件"],["Browser subtitle helper","브라우저 자막 도우미","浏览器字幕助手","瀏覽器字幕小幫手"],["Click a book word to look it up","책의 단어를 클릭해 검색","点击书中的词语查词","點擊書中的詞語查詞"],["Google Cloud","Google Cloud","Google Cloud","Google Cloud"],
 ["Hold the key over a book word or subtitle to open its dictionary. “No key” opens on hover.","책의 단어나 자막 위에서 키를 누르고 있으면 사전이 열립니다. ‘키 없음’은 마우스를 올리면 열립니다.","在书中词语或字幕上按住该键即可打开词典。选择“无按键”则悬停即打开。","在書中詞語或字幕上按住該鍵即可開啟辭典。選擇「無按鍵」則懸停即開啟。"],["Hover lookup key","호버 검색 키","悬停查词按键","懸停查詞按鍵"],
@@ -112,7 +112,7 @@ I18N.add([
 ["by radical and strokes","부수와 획수로","按部首和笔画","依部首和筆畫"],["and your saved words","저장한 단어도","以及你保存的词语","以及你儲存的詞語"],["from your dictionaries","내 사전에서","来自你的词典","來自你的辭典"],["Browse","둘러보기","浏览","瀏覽"],["Import MDX dictionaries from your phone — for example the","휴대폰에서 MDX 사전을 가져옵니다 — 예:","从手机导入 MDX 词典 — 例如","從手機匯入 MDX 辭典 — 例如"],
 ["folder in Downloads.","(다운로드 안의 폴더)","（下载目录中的文件夹）。","（下載目錄中的資料夾）。"],["Monokakido_Ciyue","Monokakido_Ciyue","Monokakido_Ciyue","Monokakido_Ciyue"],["An estimate: words are counted by their dictionary form, and names or OCR slips count as unknown.","추정치입니다. 단어는 사전형으로 세며, 고유명사나 OCR 오류는 모르는 단어로 계산합니다.","仅为估算：词语按词典形计数，人名或 OCR 误识视为未知。","僅為估算：詞語依辭典形計數，人名或 OCR 誤判視為未知。"],
 ["Everything in a folder is part of that folder’s deck. Choose which decks you study in Review.","폴더 안의 모든 항목은 그 폴더의 덱에 속합니다. 학습할 덱은 ‘복습’에서 선택하세요.","文件夹中的所有内容都属于该文件夹的卡组。在“复习”中选择要学习的卡组。","資料夾中的所有內容都屬於該資料夾的牌組。在「複習」中選擇要學習的牌組。"],["folder","폴더","文件夹","資料夾"],["Saved to","저장 위치:","已保存到","已儲存到"],["Moved to","이동 위치:","已移到","已移到"],
-["For dictionaries copied over USB into","USB로 복사한 사전은 다음 위치에:","通过 USB 复制的词典请放入","透過 USB 複製的辭典請放入"],["Kotoba 0.3 · works fully offline · nothing leaves your phone","Kotoba 0.3 · 완전 오프라인 동작 · 데이터가 휴대폰 밖으로 나가지 않습니다","Kotoba 0.3 · 完全离线运行 · 数据不会离开你的手机","Kotoba 0.3 · 完全離線運作 · 資料不會離開你的手機"],
+["For dictionaries copied over USB into","USB로 복사한 사전은 다음 위치에:","通过 USB 复制的词典请放入","透過 USB 複製的辭典請放入"],["Kotoba 0.3 · dictionaries work offline · only lyrics and Ask go online","Kotoba 0.3 · 사전은 오프라인 동작 · 통신은 가사와 Ask뿐입니다","Kotoba 0.3 · 词典离线运行 · 仅歌词和 Ask 联网","Kotoba 0.3 · 辭典離線運作 · 僅歌詞和 Ask 連網"],
 ["Pick your Mihon downloads folder, a series folder, or CBZ files. Nothing is copied — Kotoba reads them where they are.","Mihon 다운로드 폴더, 시리즈 폴더 또는 CBZ 파일을 선택하세요. 복사하지 않고 Kotoba가 해당 위치에서 읽습니다.","请选择 Mihon 的下载文件夹、某个系列的文件夹或 CBZ 文件。不会复制任何内容，Kotoba 直接从原位置读取。","請選擇 Mihon 的下載資料夾、某個系列的資料夾或 CBZ 檔案。不會複製任何內容，Kotoba 直接從原位置讀取。"],["after","후","之后","之後"],
 ["No listening sets on this device yet. Sets are folders in Kotoba’s","이 기기에는 아직 듣기 세트가 없습니다. 세트는 Kotoba의 다음 폴더에 넣습니다:","此设备上还没有听力套装。套装是放在 Kotoba 以下位置的文件夹：","此裝置上還沒有聽力套組。套組是放在 Kotoba 以下位置的資料夾："],["listening","listening","listening","listening"],
 ["EPUB and TXT books in Japanese, Korean, Thai and Russian. Select any word to look it up and save it as a card.","일본어, 한국어, 태국어, 러시아어의 EPUB·TXT 책. 단어를 선택하면 검색하고 카드로 저장할 수 있습니다.","日语、韩语、泰语和俄语的 EPUB 和 TXT 书籍。选中任意词语即可查词并保存为卡片。","日語、韓語、泰語和俄語的 EPUB 和 TXT 書籍。選取任意詞語即可查詞並儲存為卡片。"],
@@ -369,7 +369,7 @@ I18N.addPats([
 ],true,true);}
 I18N.add([
 ["Your files are not deleted; only Kotoba’s list and progress.","ファイルは削除されません。Kotoba のリストと進捗だけが消えます。","파일은 삭제되지 않으며 Kotoba의 목록과 진행 상황만 삭제됩니다.","文件不会被删除，只会移除 Kotoba 中的列表和进度。","檔案不會被刪除，只會移除 Kotoba 中的列表和進度。"],
-["Select a word in your text, or type one here.","テキスト内の語を選ぶか、ここに入力してください。","텍스트에서 단어를 선택하거나 여기에 입력하세요.","请在文中选择一个词，或在此输入。","請在文中選擇一個詞，或在此輸入。"],
+["Select a word in your text and press ⌘D, or type one here.","テキスト内の語を選んで ⌘D を押すか、ここに入力してください。","텍스트에서 단어를 선택하고 ⌘D를 누르거나 여기에 입력하세요.","请在文中选择一个词后按 ⌘D，或在此输入。","請在文中選擇一個詞後按 ⌘D，或在此輸入。"],
 ["Look up a word","語を調べる","단어 검색","查词","查詞"],
 ["Remove","削除","제거","移除","移除"],
 ],true);
@@ -381,7 +381,7 @@ I18N.addPats([
 [/^Make flashcards \(([\d,]+) words\)$/,'フラッシュカードを作る（$1 語）','플래시카드 만들기 ($1단어)','制作闪卡（$1 个词）','製作閃卡（$1 個詞）'],
 [/^Gemma 4 is reading ([\d,]+) characters…$/,'Gemma 4 が $1 文字を読んでいます…','Gemma 4가 $1자를 읽는 중…','Gemma 4 正在阅读 $1 个字符…','Gemma 4 正在閱讀 $1 個字元…'],
 [/^Gemma 4 is reading… (\d+) s(?: \(loading the model the first time takes about a minute\))?$/,'Gemma 4 が読んでいます… $1 秒','Gemma 4가 읽는 중… $1초','Gemma 4 正在阅读… $1 秒','Gemma 4 正在閱讀… $1 秒'],
-[/^Type a word, or select one in your text, to see its entries in your thesaurus dictionaries \((.*)\)\. Double-click a word in an entry to brainstorm from it; select one and press$/,'語を入力するか、テキスト内の語を選ぶと、類語辞典（$1）の項目が表示されます。項目内の語をダブルクリックするとそこから連想でき、語を選んで','단어를 입력하거나 텍스트에서 단어를 선택하면 유의어 사전($1)의 항목이 표시됩니다. 항목 안의 단어를 더블클릭하면 거기서 연상할 수 있고, 단어를 선택한 뒤','输入一个词，或在文中选一个词，即可查看它在同义词词典（$1）中的词条。在词条中双击某个词可由它继续联想；选中一个词并按','輸入一個詞，或在文中選一個詞，即可查看它在同義詞辭典（$1）中的詞條。在詞條中雙擊某個詞可由它繼續聯想；選取一個詞並按'],
+[/^Type a word, or select one in your text and press ⌘T, to see its entries in your thesaurus dictionaries \((.*)\)\. Double-click a word in an entry to brainstorm from it; select one and press$/,'語を入力するか、テキスト内の語を選んで ⌘T を押すと、類語辞典（$1）の項目が表示されます。項目内の語をダブルクリックするとそこから連想でき、語を選んで','단어를 입력하거나 텍스트에서 단어를 선택하고 ⌘T를 누르면 유의어 사전($1)의 항목이 표시됩니다. 항목 안의 단어를 더블클릭하면 거기서 연상할 수 있고, 단어를 선택한 뒤','输入一个词，或在文中选一个词后按 ⌘T，即可查看它在同义词词典（$1）中的词条。在词条中双击某个词可由它继续联想；选中一个词并按','輸入一個詞，或在文中選一個詞後按 ⌘T，即可查看它在同義詞辭典（$1）中的詞條。在詞條中雙擊某個詞可由它繼續聯想；選取一個詞並按'],
 [/^類語: type a word \((.*)\)$/,'類語: 語を入力（$1）','類語: 단어 입력 ($1)','類語：输入一个词（$1）','類語：輸入一個詞（$1）'],
 ],true,true);
 I18N.add([
@@ -397,3 +397,7 @@ I18N.add([["Vertical text (縦書き)","縦書き","세로쓰기 (縦書き)","�
 I18N.addPats([[/^More (.+) ▾$/,'その他 $1 ▾','더 보기 $1 ▾','更多 $1 ▾','更多 $1 ▾']],true,true);
 I18N.add([["All prefectures","すべての都道府県","모든 도도부현","所有都道府县","所有都道府縣"],["Prefecture","都道府県","도도부현","都道府县","都道府縣"]],true);
 })();
+I18N.add([
+["Look up the selected word (⌘D)","選択した語を調べる（⌘D）","선택한 단어 찾기 (⌘D)","查所选的词（⌘D）","查所選的詞（⌘D）"],
+["Selected word in the thesaurus (⌘T)","選択した語を類語辞典で見る（⌘T）","선택한 단어를 유의어 사전에서 보기 (⌘T)","在同义词词典中查看所选的词（⌘T）","在同義詞辭典中查看所選的詞（⌘T）"],
+],true);

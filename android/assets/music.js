@@ -95,7 +95,7 @@
         f('lines').querySelector('[data-a="find2"]').onclick=findSheet;return;
       }
       lang=textLang(r.lines.map(l=>l.text).join('\n'),'');
-      f('lines').innerHTML=`<p class="hint mu-source">${esc(r.source)}${r.synced?'':' · not synced'}</p>`+r.lines.map((l,i)=>`<div class="mu-line" data-i="${i}"><div class="mu-text" lang="${lang}">${tappable(l.text)}</div>${l.tr?`<div class="mu-tr">${esc(l.tr)}</div>`:''}<div class="mu-acts"><button data-l="tr">${icon('share')} Translate</button><button data-l="card">${icon('star')} Sentence</button><button data-l="copy">${icon('copy')}</button></div></div>`).join('');
+      f('lines').innerHTML=`<p class="hint mu-source">${esc(r.source)}${r.synced?'':' · not synced'}</p>`+r.lines.map((l,i)=>`<div class="mu-line" data-i="${i}"><div class="mu-text" lang="${lang}">${tappable(l.text)}</div>${l.tr?`<div class="mu-tr">${esc(l.tr)}</div>`:''}<div class="mu-acts"><button data-l="tr">${icon('share')} Translate</button><button data-l="card">${icon('star')} Sentence</button>${askHere()?`<button data-l="ask">${icon('ask')} Ask</button>`:''}<button data-l="copy">${icon('copy')}</button></div></div>`).join('');
     }
 
     // Words: look up (pausing the music if chosen, and playing on when the lookup closes).
@@ -109,6 +109,12 @@
         if(a==='tr')window.__translateInApp?window.__translateInApp(l.text,around):Kotoba.translate(l.text);
         if(a==='card')await saveSentence({text:l.text,back:l.tr||'',note:`♪ ${now.title} — ${now.artist}${l.t>=0?' · '+fmt(l.t):''}`});
         if(a==='copy'){Kotoba.copy(l.text);toast('Copied');}
+        if(a==='ask'){
+          // The song waits while you ask, as it does for a lookup.
+          const paused=opts.pause&&now&&now.playing,control=action=>api('music.control',{action}).then(r=>{now=r;nowAt=Date.now();}).catch(()=>{});
+          if(paused)control('pause');
+          window.__askAbout({text:l.text,kind:'sentence',context:around,translation:l.tr||'',source:`♪ ${now.title} — ${now.artist}`,onClose:()=>{if(paused)control('play');}});
+        }
         return;
       }
       let w=e.target.closest('.mu-w');

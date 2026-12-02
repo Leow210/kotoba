@@ -27,3 +27,12 @@
 .askpop[hidden]{display:none}
 .kpop:not(.big) .p-actions button[data-p="ask"]:not(:first-child){display:inline-block}
 .ask-settings select{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+
+/* its settings rows: fields under the text where there isn't room beside it (the phone) */
+.ask-row input{font:14px var(--sans);padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);min-width:0}
+html:not(.desktop) .ask-row{flex-wrap:wrap}
+html:not(.desktop) .ask-row>div:first-child{flex:1 1 100%}
+html:not(.desktop) .ask-row .chips{flex:1 1 100%;flex-wrap:wrap;overflow:visible}
+html:not(.desktop) .ask-row input{flex:1 1 100%}
+html:not(.desktop) .ask-form input{font-size:16px}
+html:not(.desktop) .ask-answer .chips{flex:none;overflow:visible}

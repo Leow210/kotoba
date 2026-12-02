@@ -304,7 +304,14 @@ label.f{display:block;margin:12px 0 0;font-size:12.5px;font-weight:700;color:var
 .audio-pill{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:24px;background:var(--accent-soft);color:var(--accent);font-size:22px}
 .audio-pill .pitch{color:var(--ink)}
 
-.head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+/* A title with buttons (Reader): the buttons sit on the title's line and the subtitle runs underneath, so a long
+   Japanese title or button never wraps either of them on a narrow phone. */
+.head-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+.head-row>div:first-child{display:contents}
+.head-row h1{grid-column:1;grid-row:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-row>div:last-child{grid-column:2;grid-row:1;display:flex;gap:6px;white-space:nowrap}
+.head-row p.sub{grid-column:1/-1;grid-row:2}
+@media (max-width:400px){.head-row .btn.small{padding:0 10px;font-size:13px}}
 .tabbar button{font-size:10.5px}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:16px 14px;padding:8px 16px 30px}
 .book{display:flex;flex-direction:column;gap:6px;text-align:left}
@@ -808,3 +815,35 @@ svg.i.sm{width:16px;height:16px}
 .th-answer,.th-guide{position:absolute;inset:0;display:grid;place-items:center;font:400 min(62vw,240px)/1 "Noto Sans Thai","Thonburi",sans-serif;pointer-events:none}
 .th-answer{color:rgba(47,125,91,.45);z-index:3}.th-guide{color:rgba(120,120,120,.18);z-index:1}
 .th-write-btns{display:flex;gap:8px;justify-content:center}
+
+/* Hanja converter (Korean in mixed script) */
+.hj-page{display:flex;flex-direction:column}
+.hj-scroll{flex:1;overflow:auto;padding:12px 16px 40px;max-width:900px;width:100%;margin:0 auto}
+.hj-input{width:100%;min-height:110px;resize:vertical;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:16px/1.6 var(--serif)}
+.hj-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 14px}
+.hj-modes{display:inline-flex;gap:6px}
+.hj-out{font:20px/2.1 var(--serif);white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.hj-out ruby rt{font-size:.5em;color:var(--muted)}
+.hj-w{cursor:pointer;border-radius:4px}
+.hj-w:hover{background:var(--accent-soft)}
+.hj-w.hj-on{color:var(--accent)}
+.hj-w.hj-unsure{text-decoration:underline dotted var(--warn);text-decoration-thickness:2px;text-underline-offset:5px}
+.hj-options{display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.hj-look{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:none;color:var(--ink)}
+.hj-look svg{width:18px;height:18px;flex:none;color:var(--accent)}
+.hj-look b{font:600 19px/1.3 var(--serif)}
+.hj-look small{color:var(--muted);font-size:12.5px;margin-left:auto}
+.hj-out rt{cursor:help}
+.hj-opt{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:2px 10px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+.hj-opt.on{border-color:var(--accent);background:var(--accent-soft)}
+.hj-opt b{font:600 20px/1.3 var(--serif)}
+.hj-opt .hj-stars{font-size:11px;justify-self:end}
+.hj-opt small{grid-column:1/-1;color:var(--muted);font-size:13px}
+
+/* Find in the book (⌘F) */
+.rd-find{position:absolute;top:calc(8px + var(--safe-t,0px));right:12px;z-index:30;display:flex;align-items:center;gap:4px;padding:6px 6px 6px 8px;max-width:calc(100% - 24px);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.24)}
+.rd-find input{width:240px;min-width:0;height:34px;margin:0}
+.rd-find-count{min-width:64px;text-align:center;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+
+.rd-top .icon-btn.rd-hanja{font:600 19px/1 var(--serif)}
+.rd-top .icon-btn.rd-hanja.on{color:var(--accent);background:var(--accent-soft)}

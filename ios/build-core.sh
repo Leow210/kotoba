@@ -13,7 +13,7 @@ cp "$HERE"/../android/src/app/kotoba/reader/*.java "$OUT/src/app/kotoba/reader/"
 python3 "$HERE/patch-sources.py" "$OUT/src/app/kotoba/reader"
 FILES=()
 # The classes both apps share (the same list as desktop/build-core.sh), then the iOS stand-ins and entry point.
-for c in Library Store WordLists Extras Routes Yomitan HtmlText MarkupFix Deinflect German Fsrs MdictFile ZipSource Lzo Ripemd128 BookParser Sync Books Comics MihonBackup Ocr Spacing Lyrics Listening Accent; do FILES+=("$SRC/$c.java"); done
+for c in Library Store WordLists Extras Routes Yomitan HtmlText MarkupFix Deinflect German Fsrs MdictFile ZipSource Lzo Ripemd128 BookParser Sync Books Comics MihonBackup Ocr Spacing Lyrics Listening Accent Hanja; do FILES+=("$SRC/$c.java"); done
 while IFS= read -r f; do FILES+=("$f"); done < <(find "$HERE/shim" -name '*.java')
 "$J/j2objc" -d "$OUT/objc" -use-arc -encoding UTF-8 -sourcepath "$SRC:$HERE/shim" -classpath "$J/lib/jre_emul.jar:$J/lib/json.jar" "${FILES[@]}"
 [ -n "$TRANSLATE_ONLY" ] && exit 0

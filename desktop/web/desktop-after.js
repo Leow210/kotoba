@@ -98,7 +98,7 @@
     });
   }
   const ENGINE_NAMES={llm:'Gemma 4 26B',cloud:'Google Cloud',google:'Google (free)'};
-  window.__translateInApp=handle(async(text,context)=>{
+  window.__translateInApp=handle(async(text,context,sentence)=>{
     const cfg=await api('translate.config',{}).catch(()=>null);
     if(!cfg||cfg.engine==='google-web'){
       const sl=cfg&&cfg.from!=='auto'?googleCode(cfg.from):'auto',tl=cfg?googleCode(cfg.to):'en';
@@ -108,11 +108,11 @@
         <div class="tr-langs"><select data-tr="from">${langOptions(cfg,cfg.from,true)}</select><span>→</span><select data-tr="to">${langOptions(cfg,cfg.to,false)}</select>
           <select data-tr="engine">${Object.entries(ENGINE_NAMES).map(([k,v])=>`<option value="${k}" ${k===cfg.engine?'selected':''}>${v}</option>`).join('')}</select></div>
         <div class="tr-src">${esc(text)}</div><div class="tr-out" aria-live="polite"></div></div>
-      <div class="sheet-foot"><button class="btn wide" data-a="copy">${icon('copy')} Copy translation</button></div>`,{title:'Translation'});
+      <div class="sheet-foot"><button class="btn wide" data-a="copy">${icon('copy')} Copy translation</button>${window.__askAbout?`<button class="btn wide" data-a="ask">${icon('ask')} Ask</button>`:''}</div>`,{title:'Translation'});
     const out=s.sheet.querySelector('.tr-out');let result='';const loaded=new Set();
     async function run(){
       const from=s.sheet.querySelector('[data-tr="from"]').value,to=s.sheet.querySelector('[data-tr="to"]').value,engine=s.sheet.querySelector('[data-tr="engine"]').value;
-      out.classList.add('busy');delete out.dataset.note;
+      result='';out.classList.add('busy');delete out.dataset.note;
       out.textContent=engine==='google'||loaded.has(engine)||cfg.running&&engine===cfg.engine?'Translating…':`Loading ${ENGINE_NAMES[engine]}… (the first time takes a few seconds)`;
       try{const r=await api('translate',{text,from,to,engine,context:context||''});result=r.text;loaded.add(engine);out.classList.remove('busy');out.textContent=r.text;
         out.dataset.note=`${ENGINE_NAMES[engine]}${r.model?' ('+r.model+')':''} · ${cfg.languages[r.from]||r.from} → ${cfg.languages[r.to]||r.to}${context&&engine==='llm'?' · with the page as context':''}${r.note?' · '+r.note:''}`;}
@@ -121,6 +121,9 @@
     // Language changes become the default; the engine menu is for comparing, so it stays for this sheet only.
     s.sheet.querySelectorAll('[data-tr]').forEach(x=>x.onchange=()=>{if(x.dataset.tr!=='engine')api('translate.set',{[x.dataset.tr]:x.value});run();});
     s.sheet.querySelector('[data-a="copy"]').onclick=()=>{if(result){Kotoba.copy(result);toast('Copied');}};
+    // A question about the original; the translation stays open underneath.
+    const ask=s.sheet.querySelector('[data-a="ask"]');
+    if(ask)ask.onclick=()=>window.__askAbout({text,context:sentence||context||'',translation:()=>result,source:typeof readerSourceNote==='function'?readerSourceNote():''});
     run();
   });
   if(typeof renderSearchEmpty==='function'){
@@ -189,6 +192,14 @@
       return;
     }
     const r=window.__reader;
+    // ⌘F find in the book, ⌘G / ⇧⌘G the next and previous match, Esc closes the bar.
+    const top=[...document.querySelectorAll('#pages > .page')].pop();
+    if(r&&r.find&&top&&top.classList.contains('reader-page')&&!document.querySelector('.sheet')){
+      const k=(e.key||'').toLowerCase();
+      if(e.metaKey&&!e.ctrlKey&&!e.altKey&&(k==='f'||e.code==='KeyF')){e.preventDefault();r.find();return;}
+      if(e.metaKey&&!e.ctrlKey&&!e.altKey&&(k==='g'||e.code==='KeyG')){e.preventDefault();r.findStep(e.shiftKey?-1:1);return;}
+      if(e.key==='Escape'&&r.findClose()){e.preventDefault();e.stopImmediatePropagation();return;}
+    }
     if(!r||!document.querySelector('.reader-page')||e.target.closest&&e.target.closest('input,textarea'))return;
     if(document.querySelector('.sheet'))return;
     let dir=0;

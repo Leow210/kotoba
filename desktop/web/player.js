@@ -612,12 +612,7 @@ $('selbar').addEventListener('click',(e)=>{
   const sel=subSelection();if(!sel){hideSelbar();return;}
   if(b.dataset.s==='copy'){navigator.clipboard.writeText(sel.text).catch(()=>{});osd('Copied');hideSelbar();getSelection().removeAllRanges();resumeAfterSelection();return;}
   hideSelbar();
-  if(b.dataset.s==='ask'){
-    const kind=KotobaAsk.kindOf(sel.text),line=sel.cue?sel.cue.text.replace(/\n/g,' '):'';
-    // A word is asked about within its line; a sentence with the lines around it.
-    const context=kind==='word'?line:[line,cueContext(sel.cue)].filter(Boolean).join('\n');
-    openAsk({text:sel.text,kind,context,lang:st.lang});return;
-  }
+  if(b.dataset.s==='ask'){askSelection(sel);return;}
   translateSelection(sel);
 });
 const ENGINE_NAMES={llm:'Gemma (on this Mac)',cloud:'Google Cloud',google:'Google (free)'};
@@ -633,7 +628,7 @@ async function translateSelection(sel){
   const P=$('trpop'),context=cueContext(sel.cue);
   P.innerHTML=`<div class="p-head"><b class="tr-title">Translation</b><select class="tr-engine" title="Translate with">${Object.entries(ENGINE_NAMES).map(([k,v])=>`<option value="${k}"${k===cfg.engine?' selected':''}>${v}</option>`).join('')}</select><button class="p-close" data-t="close" title="Close (Esc)">×</button></div>
     <div class="tr-src">${esc(sel.text)}</div><div class="tr-out busy" aria-live="polite"></div><div class="tr-note"></div>
-    <div class="p-actions"><button data-t="copy">Copy translation</button><button data-t="copysrc">Copy original</button></div>`;
+    <div class="p-actions"><button data-t="copy">Copy translation</button><button data-t="copysrc">Copy original</button><button data-t="ask">Ask</button></div>`;
   P.hidden=false;
   const r=sel.range.getBoundingClientRect(),place=()=>{
     const w=P.offsetWidth,h=P.offsetHeight;
@@ -645,7 +640,7 @@ async function translateSelection(sel){
   let result='';
   const run=async()=>{
     const engine=P.querySelector('.tr-engine').value,tok=++trTok,out=P.querySelector('.tr-out');
-    out.classList.add('busy');P.querySelector('.tr-note').textContent='';
+    result='';out.classList.add('busy');P.querySelector('.tr-note').textContent='';
     out.textContent=engine==='llm'&&!cfg.running?'Loading the model… (the first time takes a little while)':'Translating…';place();
     try{
       const res=await api('translate',{text:sel.text,engine,context});
@@ -660,6 +655,7 @@ async function translateSelection(sel){
   P.onclick=(e)=>{
     const b=e.target.closest('[data-t]');if(!b)return;
     if(b.dataset.t==='close')closeTranslation();
+    if(b.dataset.t==='ask')askSelection(sel,result);
     if(b.dataset.t==='copy'&&result){navigator.clipboard.writeText(result).catch(()=>{});osd('Copied translation');}
     if(b.dataset.t==='copysrc'){navigator.clipboard.writeText(sel.text).catch(()=>{});osd('Copied');}
   };
@@ -667,6 +663,12 @@ async function translateSelection(sel){
 }
 // ---------- asking about a word or a line (ask.js) ----------
 let askPaused=false;
+/** A word is asked about within its line; a sentence with the lines around it. */
+function askSelection(sel,translation=''){
+  const kind=KotobaAsk.kindOf(sel.text),line=sel.cue?sel.cue.text.replace(/\n/g,' '):'';
+  const context=kind==='word'?line:[line,cueContext(sel.cue)].filter(Boolean).join('\n');
+  openAsk({text:sel.text,kind,context,lang:st.lang,translation});
+}
 function openAsk(o){
   // The video stays paused until the panel is closed, whether a hover, a selection or this paused it.
   askPaused=askPaused||!st.paused||st.pausedByHover||selPaused;

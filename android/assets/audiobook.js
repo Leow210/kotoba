@@ -83,7 +83,7 @@
       ${window.KotobaAudio?'':`<audio preload="metadata" src="${url(book.id,chapter.audio)}"></audio>`}
       <div class="mu-scroll" data-f="scroll"><div class="mu-lines" data-f="lines"></div></div>`;
     const f=n=>el.querySelector(`[data-f="${n}"]`),audio=window.KotobaAudio?nativeAudio(`audiobooks/${book.id}/${chapter.audio}`):el.querySelector('audio');
-    f('lines').innerHTML=rows.map((r,i)=>`<div class="mu-line" data-i="${i}">${r.who&&r.who!=='ナレーション'?`<div class="ab-who">${esc(r.who)}</div>`:''}<div class="mu-text" lang="${lang}">${tappableText(r.text)}</div><div class="mu-acts"><button data-l="card">${icon('star')} Sentence</button><button data-l="copy">${icon('copy')}</button></div></div>`).join('');
+    f('lines').innerHTML=rows.map((r,i)=>`<div class="mu-line" data-i="${i}">${r.who&&r.who!=='ナレーション'?`<div class="ab-who">${esc(r.who)}</div>`:''}<div class="mu-text" lang="${lang}">${tappableText(r.text)}</div><div class="mu-acts"><button data-l="tr">${icon('share')} Translate</button><button data-l="card">${icon('star')} Sentence</button>${askHere()?`<button data-l="ask">${icon('ask')} Ask</button>`:''}<button data-l="copy">${icon('copy')}</button></div></div>`).join('');
     pushPage(el);
     let active=-1,userScrolled=0,pausedByUs=false;
     const paint=()=>{
@@ -143,11 +143,26 @@
     el.querySelector('[data-a="follow"]').onclick=()=>{opts.follow=!opts.follow;userScrolled=0;saveOpts();paint();};
     el.querySelector('[data-a="who"]').onclick=()=>{opts.who=!opts.who;saveOpts();paint();};
 
+    /** The line with two on each side, as context for a translation or a question. */
+    const around=k=>rows.slice(Math.max(0,k-2),k+3).map(x=>x.text).join('\n');
     f('lines').addEventListener('click',async e=>{
       const line=e.target.closest('.mu-line');if(!line)return;
       const r=rows[+line.dataset.i],act=e.target.closest('[data-l]');
       if(act){
         if(act.dataset.l==='card')await saveSentence({text:r.text,note:`📖 ${book.title} · ${chapter.title} · ${fmt(r.start)}`});
+        else if(act.dataset.l==='ask'){
+          const paused=opts.pause&&!audio.paused;
+          if(paused)audio.pause();
+          window.__askAbout({text:r.text,kind:'sentence',context:around(+line.dataset.i),source:`📖 ${book.title} · ${chapter.title}`,onClose:()=>{if(paused&&el.isConnected)audio.play();}});
+        }
+        else if(act.dataset.l==='tr'){
+          if(window.__translateInApp)window.__translateInApp(r.text,around(+line.dataset.i));
+          else{
+            // The phone's translator is another app: the book waits while you're away.
+            if(opts.pause&&!audio.paused)audio.pause();
+            Kotoba.translate(r.text);
+          }
+        }
         else{Kotoba.copy(r.text);toast('Copied');}
         return;
       }
